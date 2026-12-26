@@ -37,6 +37,7 @@ import {
   usePaneCompose,
   type ComposerSessionData,
 } from "@/context/composer";
+import { InboxPaneRestoring } from "@/context/composer/PaneComposeContext";
 import { useSecurity } from "@/context/security";
 import {
   getPersistedPaneState,
@@ -217,6 +218,7 @@ export function RightPaneContainer({
   } = useMessageOperations();
   const composer = useComposer();
   const paneCompose = usePaneCompose();
+  const restoringPane = React.useContext(InboxPaneRestoring);
   const paneComposeRequest = paneCompose?.paneComposeRequest ?? null;
   const resumingComposeRef = React.useRef(false);
   const { preferences } = useUserPreferences();
@@ -322,7 +324,9 @@ export function RightPaneContainer({
   const paneScopeKey = selectedAccount
     ? `${selectedAccount}::${paneFolder}`
     : null;
-  const restoredScopeKeyRef = React.useRef<string | null>(null);
+  const [restoredScopeKey, setRestoredScopeKey] = React.useState<
+    string | null
+  >(null);
   const draftComposeSignatureRef = React.useRef<string | null>(null);
   // Tracks the last selected message so we only react to a genuine
   // message-to-message change (the effect also re-fires when openPaneCompose's
@@ -490,8 +494,8 @@ export function RightPaneContainer({
   const state = externalState ?? internalState;
 
   React.useEffect(() => {
+    setRestoredScopeKey(paneScopeKey);
     if (!selectedAccount || !paneScopeKey) {
-      restoredScopeKeyRef.current = paneScopeKey;
       setPaneMode("reading");
       return;
     }
@@ -503,12 +507,10 @@ export function RightPaneContainer({
       // survives a message populate during rehydration.
       composeFromUserActionRef.current = false;
       setPaneMode("compose");
-      restoredScopeKeyRef.current = paneScopeKey;
       return;
     }
 
     setPaneMode("reading");
-    restoredScopeKeyRef.current = paneScopeKey;
   }, [paneFolder, paneScopeKey, selectedAccount]);
 
   React.useEffect(() => {
@@ -516,7 +518,7 @@ export function RightPaneContainer({
       return;
     }
 
-    if (restoredScopeKeyRef.current !== paneScopeKey) {
+    if (restoredScopeKey !== paneScopeKey) {
       return;
     }
 
@@ -526,7 +528,14 @@ export function RightPaneContainer({
       paneMode,
       paneMode === "compose" ? composeMode : undefined,
     );
-  }, [composeMode, paneFolder, paneMode, paneScopeKey, selectedAccount]);
+  }, [
+    composeMode,
+    paneFolder,
+    paneMode,
+    paneScopeKey,
+    restoredScopeKey,
+    selectedAccount,
+  ]);
 
   const openPaneCompose = React.useCallback(
     (nextComposeMode: ComposeMode, draft: Partial<ComposerSessionData>) => {
@@ -913,6 +922,17 @@ export function RightPaneContainer({
         replaceCompose(handleNewMessage);
         break;
       case "prefill": {
+        // Wait for the mailbox to settle and any restored draft to mount
+        // its navigation guard before replacing the current message.
+        if (
+          restoringPane ||
+          !paneScopeKey ||
+          restoredScopeKey !== paneScopeKey ||
+          (selectedAccount !== "all" &&
+            !accounts.some((account) => account.email === selectedAccount))
+        ) {
+          return;
+        }
         const data = paneComposeRequest.data;
         replaceCompose(() => openPaneCompose("new", data));
         break;
@@ -930,6 +950,11 @@ export function RightPaneContainer({
     paneCompose.clearPaneComposeRequest();
   }, [
     paneComposeRequest,
+    restoringPane,
+    paneScopeKey,
+    restoredScopeKey,
+    selectedAccount,
+    accounts,
     composer.composeData.mode,
     composer.composeData.is_reply,
     composer.requestNavigation,

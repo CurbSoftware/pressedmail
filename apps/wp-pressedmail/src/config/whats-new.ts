@@ -31,6 +31,19 @@ export interface WhatsNewRelease {
 export function getWhatsNewReleases(): WhatsNewRelease[] {
   return [
     {
+      version: "1.14.0",
+      items: [
+        {
+          id: "email-rule-recovery",
+          title: __("More reliable email rules", "pressedmail"),
+          body: __(
+            "If WordPress loses a scheduled task before your rules start, PressedMail can recover it on the next background check.",
+            "pressedmail",
+          ),
+        },
+      ],
+    },
+    {
       version: "1.11.0",
       items: [
         {

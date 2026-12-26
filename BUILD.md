@@ -6,7 +6,7 @@ this tree is the complete, human-readable source that produces those
 files, as required by the WordPress.org Plugin Directory.
 
 Canonical location: https://github.com/CurbSoftware/pressedmail
-Public tag: `v1.13.0`
+Public tag: `v1.14.0`
 
 ## Layout
 
@@ -44,10 +44,7 @@ without it lets every range float, because `.npmrc` sets
 
 The build writes the compiled, hashed free-variant assets to
 `apps/wp-pressedmail/plugin-files/assets/admin/dist/`. Those are the
-exact files shipped in the free plugin zip. The same command also
-compiles the Gutenberg block sources under `src/blocks/` into
-`assets/blocks/`; the plugin does not register or ship those blocks, so
-that output is not part of the package. No build step downloads or
+exact files shipped in the free plugin zip. No build step downloads or
 executes remote code.
 
 ## PHP and Composer

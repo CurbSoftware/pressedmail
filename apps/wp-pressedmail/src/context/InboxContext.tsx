@@ -1428,7 +1428,10 @@ export function InboxProvider({
                 ? effectiveConsolidatedAccountIds
                 : undefined,
             }),
-        grouping: inboxService.currentGrouping,
+        // A layout can request page one before boot sets the service grouping.
+        grouping:
+          getUserPreferencesSnapshot().email_list_grouping ??
+          inboxService.currentGrouping,
       });
     },
     [

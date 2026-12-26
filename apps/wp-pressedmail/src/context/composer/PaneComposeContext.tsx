@@ -44,6 +44,9 @@ interface PaneComposeContextType {
   clearPaneComposeRequest: () => void;
 }
 
+/** Pending folder or message restoration must not dismiss an incoming prefill. */
+export const InboxPaneRestoring = createContext(false);
+
 const PaneComposeContext = createContext<PaneComposeContextType | null>(null);
 
 export function PaneComposeProvider({ children }: { children: ReactNode }) {

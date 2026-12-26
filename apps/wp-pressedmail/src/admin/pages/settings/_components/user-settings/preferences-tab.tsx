@@ -45,20 +45,23 @@ import {
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useComposerPalettesEnabled } from "@/hooks/useComposerPalettesEnabled";
 import { useAIAvailable } from "@/context/ai/AIContext";
+import { useSecurity } from "@/context/security";
 
 export function PreferencesTab() {
   // Color palettes are Ultimate-tier; the rest of the sections are build-tier.
   const palettesEnabled = useComposerPalettesEnabled();
-  // AI prefs only matter once the admin has AI on with a working connection.
   const aiAvailable = useAIAvailable();
+  const security = useSecurity();
+  // The lazy AI section exposes only the withdrawal control while disconnected.
+  const allowWithdrawal = __ENABLE_SPAM_DETECTION__ && Boolean(security.preferences?.check_images?.length);
   const sections = useMemo(
     () =>
       visiblePreferenceSections().filter(
         (section) =>
           (palettesEnabled || section.id !== "color-palettes") &&
-          (aiAvailable || section.category !== "ai"),
+          (aiAvailable || allowWithdrawal || section.category !== "ai"),
       ),
-    [palettesEnabled, aiAvailable],
+    [palettesEnabled, aiAvailable, allowWithdrawal],
   );
 
   return <PreferencesTabView sections={sections} />;

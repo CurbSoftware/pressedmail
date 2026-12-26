@@ -7,7 +7,7 @@
  * @since 2.0.0
  */
 
-import { __ } from "@wordpress/i18n";
+import { __, _n, sprintf } from "@wordpress/i18n";
 
 import type { EmailMessage } from "@/types";
 import type {
@@ -56,6 +56,14 @@ import {
   parseMessageIdentityRef,
   type MessageIdentityRef,
 } from "@/lib/message-identity";
+
+function failedMessagesText(count: number): string {
+  return sprintf(
+    /* translators: %d: number of messages the action failed for. */
+    _n("%d message failed", "%d messages failed", count, "pressedmail"),
+    count,
+  );
+}
 
 /**
  * A function rather than a constant: a module-level constant is evaluated on
@@ -187,6 +195,7 @@ function mutationWarning(response: unknown): string | undefined {
 interface BatchMutationResponse {
   status?: string | number;
   message?: string;
+  error_code?: string;
   processed_count?: number;
   failed_ids?: unknown;
   total_count?: number;
@@ -446,9 +455,12 @@ export class MessageService implements IMessageOperations {
         ? { warning: batchResponse.warning }
         : {}),
       ...(createdFolders.length > 0 ? { createdFolders } : {}),
+      // A busy mailbox comes with the server's own translated reason: nothing is broken, so say to try again.
       error: success
         ? undefined
-        : `Failed to process ${resolvedFailedIds.length} of ${messageIds.length} messages`,
+        : batchResponse.error_code === "MESSAGE_BUSY" && batchResponse.message
+          ? batchResponse.message
+          : failedMessagesText(resolvedFailedIds.length),
     };
   }
 
@@ -1450,8 +1462,7 @@ export class MessageService implements IMessageOperations {
       ...(requiresRefresh ? { requiresRefresh: true } : {}),
       error:
         failedIds.length > 0
-          ? (firstError ??
-            `Failed to process ${failedIds.length} of ${ids.length} messages`)
+          ? (firstError ?? failedMessagesText(failedIds.length))
           : undefined,
     };
   }

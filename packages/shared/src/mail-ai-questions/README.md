@@ -2,8 +2,8 @@
 
 These versioned question packs contain wording, type definitions and raw answer
 mapping only. They do not read environment variables, credentials, databases,
-licences, ledgers or provider transports. PressedMail's existing worker and the
-dedicated Curb.Email code share the questions, with separate authority and costs.
+licences, ledgers or provider transports. PressedMail's existing worker and
+downstream consumers share the questions, with separate authority and costs.
 
 Set 2 and set 3 retain their original wording and output contracts. A wording
 change needs a new version and fresh calibration; typed probabilities do not

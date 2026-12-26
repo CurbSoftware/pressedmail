@@ -28,6 +28,7 @@ import {
   MemoizedChildren,
   type PlateEditor,
   type PlateElementProps,
+  useReadOnly,
   type RenderNodeWrapper,
   useEditorRef,
   useEditorSelector,
@@ -70,9 +71,10 @@ const UNDRAGGABLE_KEYS = [KEYS.column, KEYS.tr, KEYS.td];
 export const BlockDraggable: RenderNodeWrapper = (props) => {
   const { editor, element, path } = props;
 
+  // A saved template unlocks after hydration. Subscribe now so adding the
+  // drag handle does not remount a focused field on the first keystroke.
+  const readOnly = useReadOnly();
   const enabled = React.useMemo(() => {
-    if (editor.dom.readOnly) return false;
-
     if (path.length === 1 && !isType(editor, element, UNDRAGGABLE_KEYS)) {
       return true;
     }
@@ -109,7 +111,7 @@ export const BlockDraggable: RenderNodeWrapper = (props) => {
     return false;
   }, [editor, element, path]);
 
-  if (!enabled) return;
+  if (readOnly || !enabled) return;
 
   return (dragProps) => <Draggable {...dragProps} />;
 };

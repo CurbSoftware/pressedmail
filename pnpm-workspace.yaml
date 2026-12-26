@@ -4,9 +4,6 @@ packages:
   - 'tooling/*'
 
 allowBuilds:
-  # Build accelerator pulled in by the trigger.dev CLI (web-curb-email
-  # devDependency). The CLI works without it; no native build needed.
-  '@depot/cli': false
   '@parcel/watcher': true
   '@sentry/cli': true
   '@swc/core': true

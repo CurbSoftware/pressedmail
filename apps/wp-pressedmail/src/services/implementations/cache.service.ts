@@ -222,16 +222,24 @@ export class CacheService implements ICacheService {
   private misses = 0;
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
   private readonly onEmailCachePolicy = () => this.clear();
+  private readonly flushPending = () => {
+    if (this.persistTimeout === null) return;
+    clearTimeout(this.persistTimeout);
+    this.persistTimeout = null;
+    this.persistToStorage();
+  };
 
   dispose(): void {
     this.clear();
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
     this.cleanupTimer = null;
-    if (typeof window !== "undefined")
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", this.flushPending);
       window.removeEventListener(
         EMAIL_CACHE_POLICY_EVENT,
         this.onEmailCachePolicy,
       );
+    }
   }
 
   constructor() {
@@ -248,14 +256,12 @@ export class CacheService implements ICacheService {
     }
     // Restore from session storage on initialization
     this.restoreFromStorage();
-    if (typeof window !== "undefined")
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", this.flushPending);
       window.addEventListener(
         EMAIL_CACHE_POLICY_EVENT,
         this.onEmailCachePolicy,
       );
-
-    // Setup periodic cleanup (every 5 minutes)
-    if (typeof window !== "undefined") {
       this.cleanupTimer = setInterval(() => this.cleanup(), 5 * 60 * 1000);
     }
   }
@@ -825,10 +831,7 @@ export class CacheService implements ICacheService {
     if (this.persistTimeout) {
       clearTimeout(this.persistTimeout);
     }
-    this.persistTimeout = setTimeout(() => {
-      this.persistToStorage();
-      this.persistTimeout = null;
-    }, 1000);
+    this.persistTimeout = setTimeout(this.flushPending, 1000);
   }
 
   private writeStorageSnapshot(budget: {

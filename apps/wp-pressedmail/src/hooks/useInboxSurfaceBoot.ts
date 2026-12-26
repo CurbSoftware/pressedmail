@@ -540,6 +540,19 @@ export function useInboxSurfaceBoot({
     selectedAccount,
     selectedConsolidatedAccountIds,
   ]);
+  // A direct compose link can arrive before the remembered folder or
+  // message. An ordinary Inbox with no saved selection need not wait for I/O.
+  const [restoredMailbox, setRestoredMailbox] = useState<string | null>(null);
+  const mailboxKey = accountContext?.persistenceKey;
+  const isRestoringPane = useMemo(() => {
+    if (!mailboxKey || restoredMailbox === mailboxKey) return false;
+    const folder = initialFolder ?? getSelectedFolder(mailboxKey) ?? "INBOX";
+    return (
+      folder !== (inbox.selectedFolder || "INBOX") ||
+      Boolean(getPersistedPaneState(mailboxKey, folder)?.selectedMessage)
+    );
+  }, [inbox.selectedFolder, initialFolder, mailboxKey, restoredMailbox]);
+
   const accountIdsKey = accountContext?.accountIds?.join(",") ?? "";
   // The accounts and folder this tab polls, for the other tabs: a leader polling
   // the same folder of them lets this tab skip its own idle polls.
@@ -685,7 +698,9 @@ export function useInboxSurfaceBoot({
         // result the gate waits on.
         const [, surfaceResult] = await Promise.all([
           runEntryBootstrap(),
-          bootInitialSurface(),
+          bootInitialSurface().finally(() => {
+            if (isCurrentBoot()) setRestoredMailbox(accountContext.persistenceKey);
+          }),
         ]);
         bootResult = surfaceResult;
       } finally {
@@ -1444,6 +1459,7 @@ export function useInboxSurfaceBoot({
   return {
     accountId: accountContext?.accountId ?? null,
     accountImportState,
+    isRestoringPane,
     activeFolder,
     entrySyncError,
     isEntrySyncPending: isEntrySyncPending || shouldGateEntryBootstrap,

@@ -1647,8 +1647,9 @@ export class InboxService implements IInboxOperations {
     this._currentGrouping = grouping;
     this._currentSort = sort;
 
-    // Try to restore from per-folder state map (instant, no network)
-    if (isNewContext && !forceRefresh) {
+    // A folder map can arrive mid-jump. The saved folder key omits the page.
+    const canRestoreFolder = options.offset === undefined;
+    if (isNewContext && !forceRefresh && canRestoreFolder) {
       const savedState = this.restoreFolderState(
         requestScopeId,
         folder,
@@ -1728,10 +1729,11 @@ export class InboxService implements IInboxOperations {
       // This prevents the loading flash on folder switches by showing
       // slightly stale data immediately while a background diff runs
       if (isNewContext) {
-        const staleSnapshot =
-          this.cache.getMessagesAllowStale(snapshotCacheKey);
-        const stalePage = this.cache.getMessagesAllowStale(pageCacheKey);
-        const staleResult = stalePage ?? staleSnapshot;
+        const staleResult =
+          this.cache.getMessagesAllowStale(pageCacheKey) ??
+          (canRestoreFolder
+            ? this.cache.getMessagesAllowStale(snapshotCacheKey)
+            : null);
 
         if (staleResult && staleResult.data.messages.length > 0) {
           this.hydrateFromCache(staleResult.data, isNewContext);
@@ -1758,6 +1760,7 @@ export class InboxService implements IInboxOperations {
       // loading state in a SINGLE notify so the UI renders one skeleton frame
       // instead of flashing empty-then-loading.
       this._offset = 0;
+      this._totalCount = 0;
       this._messages = [];
       this._filteredMessages = [];
       this._groupedMessages = [];
@@ -1795,10 +1798,12 @@ export class InboxService implements IInboxOperations {
       );
     const isSuperseded = () =>
       startGeneration !== this._requestGeneration ||
+      offset !== this._currentOffsetStart ||
       filtersChanged() ||
       !isSameFolderPath(folder, this._currentFolder) ||
       (!__SINGLE_MAILBOX__ &&
         consolidated !== (getCombinedScope(this) !== null)) ||
+      grouping !== this._currentGrouping ||
       sort !== this._currentSort ||
       !isSameRequestScope(requestScopeId, this._currentAccountId);
 
@@ -1976,6 +1981,7 @@ export class InboxService implements IInboxOperations {
         filtersChanged() ||
         folderChanged ||
         consolidationChanged ||
+        grouping !== this._currentGrouping ||
         sortChanged ||
         (scopeChanged && this._messages.length > 0);
 
@@ -2033,6 +2039,17 @@ export class InboxService implements IInboxOperations {
           servedPartial,
           error: "Context changed during request. Result cached",
           threadGroups,
+        };
+      }
+
+      // A late refresh of the same folder must not replace the page the user jumped to.
+      if (offset !== this._currentOffsetStart) {
+        return {
+          success: false,
+          messages: this._messages,
+          total: this._totalCount,
+          hasMore: this._hasMore,
+          error: "Context changed during request",
         };
       }
 
@@ -2221,6 +2238,7 @@ export class InboxService implements IInboxOperations {
     const requestAccountId = this._currentAccountId;
     const requestFolder = this._currentFolder;
     const requestOffset = this._offset;
+    const requestStartedAt = Date.now();
     const requestTotalCount = this._totalCount;
     const requestCombined = __SINGLE_MAILBOX__ ? null : getCombinedScope(this);
     const requestConsolidated = requestCombined !== null;
@@ -2305,6 +2323,20 @@ export class InboxService implements IInboxOperations {
       // DB-mirror read (pagination): NEVER gate on the transport circuit breaker.
       // A real transport failure still marks the account unhealthy below.
       const data: any = await fetchMore();
+
+      // A move can shift the next page or remove rows while it is in flight.
+      // Leave the sentinel at the current offset and never cache the old page.
+      if (
+        requestOffset !== this._offset ||
+        lastLocalActionAt() > requestStartedAt
+      ) {
+        return {
+          success: false,
+          messages: this._messages,
+          total: this._totalCount,
+          hasMore: this._hasMore,
+        };
+      }
 
       if (data?.status === "error") {
         this._hasMore = false;

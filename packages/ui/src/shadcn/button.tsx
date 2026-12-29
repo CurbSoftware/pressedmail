@@ -56,6 +56,25 @@ const buttonVariants = cva(
 type ButtonProps = Omit<ButtonPrimitive.Props, 'ref'> &
   VariantProps<typeof buttonVariants> & { asChild?: boolean };
 
+/**
+ * A server page streams its later elements as lazy references, and the Slot in
+ * radix-ui 1.4.3 renders nothing for a lazy child: links in buttons vanished
+ * from long pages with no error. Slot 1.2.4 unwraps it the same way, so this
+ * goes when radix-ui ships that version. React 18 has no `use`, and no such
+ * children either.
+ */
+function resolveLazyChild(children: React.ReactNode): React.ReactNode {
+  const payload = (children as { _payload?: unknown } | null | undefined)
+    ?._payload;
+  const use = (React as unknown as Record<string, unknown>)[' use '.trim()] as
+    | ((usable: unknown) => React.ReactNode)
+    | undefined;
+
+  return use && payload && typeof payload === 'object' && 'then' in payload
+    ? use(payload)
+    : children;
+}
+
 // The WordPress plugin's Free edition runs on React 18, where refs passed by
 // Radix asChild triggers are dropped by plain function components. Keep the
 // shared button ref-transparent so popovers and menus receive a DOM anchor.
@@ -66,8 +85,12 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   const classes = cn(buttonVariants({ variant, size, className }));
 
   if (asChild) {
+    const { children, ...rest } = props;
+
     return (
-      <Slot.Root ref={ref} data-slot="button" className={classes} {...props} />
+      <Slot.Root ref={ref} data-slot="button" className={classes} {...rest}>
+        {resolveLazyChild(children as React.ReactNode)}
+      </Slot.Root>
     );
   }
 

@@ -59,6 +59,8 @@ import { matchesMessageById } from "@/lib/consolidated-message-match";
 import {
   getMessageIdentityKey,
   getMessageIdentityRef,
+  getMessageSelectionKey,
+  getSnoozedRowId,
   parseAccountQualifiedToken,
 } from "@/lib/message-identity";
 
@@ -1015,13 +1017,13 @@ export class InboxService implements IInboxOperations {
       return;
     }
 
-    const selectedId = getMessageIdentityKey(this._selectedMessage);
+    const selectedId = getMessageSelectionKey(this._selectedMessage);
     if (!selectedId) {
       this._selectedMessage = null;
       return;
     }
     const nextSelected = messages.find(
-      (message) => getMessageIdentityKey(message) === selectedId,
+      (message) => getMessageSelectionKey(message) === selectedId,
     );
 
     if (nextSelected) {
@@ -1348,8 +1350,19 @@ export class InboxService implements IInboxOperations {
     // If an identical request is already in flight, return its promise.
     // This prevents duplicate API calls when rapid user actions (folder
     // clicks, account switches) would otherwise fire the same fetch twice.
+    // Only while the list still shows what it asked for: after A, B, A again,
+    // joining A's first request would leave B current, so A's page was cached
+    // unseen and B's messages stood under A's name.
     const inFlight = this._inFlightRequests.get(dedupKey);
-    if (inFlight && !options.forceRefresh) {
+    if (
+      inFlight &&
+      !options.forceRefresh &&
+      isSameRequestScope(requestScopeId, this._currentAccountId) &&
+      isSameFolderPath(options.folder ?? "INBOX", this._currentFolder) &&
+      (options.offset ?? 0) === this._currentOffsetStart &&
+      grouping === this._currentGrouping &&
+      sort === this._currentSort
+    ) {
       return inFlight;
     }
 
@@ -2778,10 +2791,35 @@ export class InboxService implements IInboxOperations {
     };
   }
 
+  /** A returned message leaves the Snoozed view. Its row is only a record. */
+  private removeSnoozedRow(rowId: string): void {
+    const keep = (msg: EmailMessage) => getSnoozedRowId(msg) !== rowId;
+    this._messages = this._messages.filter(keep);
+    this._filteredMessages = this._filteredMessages.filter(keep);
+    this._groupedMessages = buildGroupedMessages(
+      this._messages,
+      this.threading,
+    );
+    if (getSnoozedRowId(this._selectedMessage) === rowId)
+      this._selectedMessage = null;
+    this._totalCount = Math.max(0, this._totalCount - 1);
+    this._offset = this._messages.length;
+    this._hasMore = this._messages.length < this._totalCount;
+    this.cacheSnapshot();
+    this.notify();
+  }
+
   removeMessage(
     messageId: string | number,
     options?: { quiet?: boolean },
   ): void {
+    if (
+      !__IS_FREE__ &&
+      this._messages.some((msg) => getSnoozedRowId(msg) === messageId)
+    ) {
+      this.removeSnoozedRow(String(messageId));
+      return;
+    }
     const token = canonicalMessageToken(messageId);
     if (!token) return;
     const ref = parseAccountQualifiedToken(token);

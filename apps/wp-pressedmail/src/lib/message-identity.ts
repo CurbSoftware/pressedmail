@@ -113,6 +113,29 @@ export function getMessageIdentityKey(
   return ref ? serializeMessageIdentity(ref) : "";
 }
 
+/**
+ * Row ID of a message in the local Snoozed view, else null. The row stands for
+ * a snooze record and carries no mailbox reference, because moving or deleting
+ * the parked message would leave its snooze with nothing to return. It can be
+ * opened and returned early, by record, and nothing else.
+ */
+export function getSnoozedRowId(message: EmailMessage | null): string | null {
+  return !__IS_FREE__ &&
+    message?.snoozed === true &&
+    Number.isSafeInteger(message.snooze_id) &&
+    Number(message.snooze_id) > 0 &&
+    String(message.id) === `snoozed-${message.snooze_id}` &&
+    Number.isSafeInteger(message.accountId) &&
+    Number(message.accountId) > 0
+    ? String(message.id)
+    : null;
+}
+
+/** What tells the open message from the other rows; "" when nothing can. */
+export function getMessageSelectionKey(message: EmailMessage | null): string {
+  return getMessageIdentityKey(message) || getSnoozedRowId(message) || "";
+}
+
 /** UI rows use the same mailbox identity as selection and operations. */
 export function getMessageRowIdentityKey(message: EmailMessage): string {
   return getMessageIdentityKey(message);

@@ -80,6 +80,8 @@ import type { ComposeData, EmailMessage } from "@/types";
 import {
   getMessageIdentityKey,
   getMessageIdentityRef,
+  getMessageSelectionKey,
+  getSnoozedRowId,
 } from "@/lib/message-identity";
 import { ScheduledEmailReadingPane } from "@/components/scheduled/ScheduledEmailReadingPane";
 import {
@@ -627,7 +629,7 @@ export function RightPaneContainer({
     // openPaneCompose's identity changes (e.g. right after a reply, which
     // mutates the composer context) with the SAME message still selected; those
     // re-runs must not disturb the composer.
-    const selectedMessageId = getMessageIdentityKey(selectedMessage);
+    const selectedMessageId = getMessageSelectionKey(selectedMessage);
     const messageChanged =
       lastSelectedMessageIdRef.current !== selectedMessageId;
     lastSelectedMessageIdRef.current = selectedMessageId;
@@ -1114,11 +1116,13 @@ export function RightPaneContainer({
   // while the pane reads it: behind a reply or a new email the message is
   // still selected, and a stray "a" or "e" there would replace the draft or
   // archive the mail being answered. A scheduled email has its own actions.
-  const hasOpenMessage =
+  const isSnoozedRow = getSnoozedRowId(selectedMessage) !== null;
+  const canGoBack =
     Boolean(selectedMessage) &&
     paneMode === "reading" &&
     !scheduledEmail &&
     !isScheduledMessage(selectedMessage);
+  const hasOpenMessage = canGoBack && !isSnoozedRow;
   // While composing, c does not start another email over this one.
   useShortcutHandler("compose", () => undefined, paneMode === "compose");
   useShortcutHandler("reply", handleReply, hasOpenMessage);
@@ -1145,7 +1149,7 @@ export function RightPaneContainer({
         clearSelection();
         focusMessageList();
       }),
-    hasOpenMessage,
+    canGoBack,
   );
 
   const handleFolderRecovery = React.useCallback(() => {
@@ -1625,7 +1629,7 @@ export function RightPaneContainer({
       mail={selectedMessage}
       showImages={state.effectiveShowImages}
       onBlockedImageCount={state.setBlockedCount}
-      onToggleStar={handleToggleStar}
+      onToggleStar={isSnoozedRow ? undefined : handleToggleStar}
       // Summarize and the sender-contact toggle live in EmailActionBar on this
       // surface, so the pane must not draw its own copies. Mobile mounts
       // MailDisplay without an action bar and keeps them inline.

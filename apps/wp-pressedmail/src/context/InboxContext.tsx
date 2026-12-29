@@ -107,6 +107,7 @@ import {
 import {
   getMessageIdentityKey,
   getMessageIdentityRef,
+  getSnoozedRowId,
   parseMessageIdentityRef,
   parseAccountQualifiedToken,
   type MessageIdentityRef,
@@ -1892,6 +1893,11 @@ export function InboxProvider({
       setDetailBodyPending(false);
       setDetailBodyError(false);
       const ref = message ? getMessageIdentityRef(message) : null;
+      if (!ref && getSnoozedRowId(message)) {
+        // Opened by its snooze record: there is no message to fetch or mark read.
+        await inboxService.selectMessage(message);
+        return;
+      }
       if (message && !ref) {
         await inboxService.selectMessage(null);
         await reportIdentityConflict();

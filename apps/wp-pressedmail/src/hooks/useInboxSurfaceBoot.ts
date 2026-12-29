@@ -273,6 +273,26 @@ function resolveBootFolder(
 }
 
 /**
+ * Snoozed and Scheduled are PressedMail's own views, so the server's folder
+ * list never names them and resolveBootFolder would answer INBOX. On a phone
+ * the inbox boots again after every pick in Folders: without this neither view
+ * could be opened there. `path` is what the list loads, as in
+ * resolveFolderForFetch; the view keeps its own name as the remembered folder.
+ */
+function resolveBootView(
+  folders: ReturnType<typeof useFolderOperations>["folders"],
+  preferredFolder?: string | null,
+): { path: string; view: string } | null {
+  const view = preferredFolder?.toLowerCase() ?? "";
+  if (__IS_FREE__ || (view !== "snoozed" && view !== "scheduled")) return null;
+  // A server folder that really has this name is handled as a folder.
+  if (folders.some((folder) => folder.path.toLowerCase() === view)) return null;
+  if (view === "snoozed") return { path: "Snoozed", view };
+  const drafts = folders.find((folder) => folder.systemType === "drafts");
+  return { path: drafts?.path ?? "Drafts", view };
+}
+
+/**
  * Re-read the folder snapshot for a scope. Invalidates the cached snapshot BEFORE
  * reloading so the read hits the freshly-warmed mirror rather than the stale cache,
  * which is what lets the footer/pagination counts climb as the mirror fills.
@@ -754,10 +774,11 @@ export function useInboxSurfaceBoot({
         resolvedFolders as readonly { healthState?: string }[],
       );
 
-      const bootFolder = resolveBootFolder(
-        resolvedFolders,
-        initialFolder ?? getSelectedFolder(accountContext.persistenceKey),
-      );
+      const preferredFolder =
+        initialFolder ?? getSelectedFolder(accountContext.persistenceKey);
+      const bootView = resolveBootView(resolvedFolders, preferredFolder);
+      const bootFolder =
+        bootView?.path ?? resolveBootFolder(resolvedFolders, preferredFolder);
 
       await selectFolder(bootFolder);
       if (!isCurrentBoot()) {
@@ -765,7 +786,10 @@ export function useInboxSurfaceBoot({
       }
 
       setActiveFolder(bootFolder);
-      saveSelectedFolder(accountContext.persistenceKey, bootFolder);
+      saveSelectedFolder(
+        accountContext.persistenceKey,
+        bootView?.view ?? bootFolder,
+      );
 
       const loadBootPage = (silent: boolean) =>
         loadMessages({

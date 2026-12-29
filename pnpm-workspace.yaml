@@ -116,6 +116,10 @@ overrides:
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
   'mermaid@10>dompurify': 3.4.15
+  # Next 16.1 asks for sharp ^0.34, whose libheif and librsvg run code from a
+  # crafted image (GHSA-rgj7-g3m4-5g8c, GHSA-wq5f-xc86-pv6w). Drop this once
+  # Next itself asks for 0.35.
+  sharp: 0.35.6
 
 packageExtensions:
   '@hookform/resolvers@5.2.2':

@@ -113,6 +113,7 @@ import {
   getMessageIdentityKey,
   getMessageIdentityRef,
   getMessageListRowKeys,
+  getSnoozedRowId,
 } from "@/lib/message-identity";
 import { accountBadgeStyle, useAccountBadges } from "@/lib/account-badges";
 import { sortEmailMessages } from "@/lib/email-list-sort";
@@ -734,6 +735,11 @@ export function MobileInboxScreen() {
   const [heldConfirmingDelete, setHeldConfirmingDelete] = React.useState(false);
   const [heldBusy, setHeldBusy] = React.useState(false);
   const heldBusyRef = React.useRef(false);
+  // A Snoozed row stands for a snooze record, so its sheet offers Return early
+  // instead of a reader that would have no message to load.
+  const [snoozedRow, setSnoozedRow] = React.useState<EmailMessage | null>(null);
+  const [returningEarly, setReturningEarly] = React.useState(false);
+  const returningEarlyRef = React.useRef(false);
   // The state above reaches a tap only after the re-render, and a double tap can come first. This is the lock.
   const bulkActionRunningRef = React.useRef(false);
   const [isTagging, setIsTagging] = React.useState(false);
@@ -1110,6 +1116,11 @@ export function MobileInboxScreen() {
 
       if (isDraftMessage(mail)) {
         void handleDraftRowTap(mail, requestId);
+        return;
+      }
+
+      if (!__IS_FREE__ && getSnoozedRowId(mail)) {
+        setSnoozedRow(mail);
         return;
       }
 
@@ -1510,6 +1521,31 @@ export function MobileInboxScreen() {
     },
     [heldScheduled, scheduledEmails],
   );
+
+  const snoozedRowRole = useSharedMailboxRole(snoozedRow?.accountId);
+  const returnSnoozedEarly = React.useCallback(async () => {
+    // Snooze is Pro: Free lists no snoozed rows.
+    if (__IS_FREE__ || !snooze || !snoozedRow?.snooze_id) return;
+    if (returningEarlyRef.current) return;
+    returningEarlyRef.current = true;
+    setReturningEarly(true);
+    try {
+      const result = await snooze.unsnoozeEmail(snoozedRow.snooze_id);
+      if (!result.success) {
+        toast.error(
+          result.error ||
+            __("Could not return this message. Try again.", "pressedmail"),
+        );
+        return;
+      }
+      getInboxService().removeMessage(String(snoozedRow.id));
+      setSnoozedRow(null);
+      toast.success(__("Message returned.", "pressedmail"));
+    } finally {
+      returningEarlyRef.current = false;
+      setReturningEarly(false);
+    }
+  }, [snooze, snoozedRow]);
 
   /**
    * Swipe-to-delete on a row. Outside Trash this moves the message; inside
@@ -3417,6 +3453,29 @@ export function MobileInboxScreen() {
               {__("Delete", "pressedmail")}
             </button>
           </div>
+        </MobileSheet>
+      )}
+
+      {!__IS_FREE__ && (
+        <MobileSheet
+          open={snoozedRow !== null}
+          onOpenChange={(open) => {
+            if (!open && !returningEarly) setSnoozedRow(null);
+          }}
+          title={snoozedRow?.subject || __("(No subject)", "pressedmail")}
+          description={snoozedRow?.text ?? ""}>
+          {snoozedRowRole.isOwner ? (
+            <div className="flex px-1">
+              <button
+                type="button"
+                disabled={returningEarly}
+                data-test="mobile-snoozed-return-early"
+                className="pm-touch-target pm-no-tap-highlight inline-flex flex-1 items-center justify-center rounded-md border border-border px-3 text-sm font-medium active:bg-muted disabled:opacity-60"
+                onClick={() => void returnSnoozedEarly()}>
+                {__("Return early", "pressedmail")}
+              </button>
+            </div>
+          ) : null}
         </MobileSheet>
       )}
 

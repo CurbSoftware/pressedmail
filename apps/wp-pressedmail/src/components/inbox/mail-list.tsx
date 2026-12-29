@@ -8,6 +8,7 @@ import { parseSenderName, parseSenderEmail } from "@/lib/mail-utils";
 import {
   getMessageIdentityKey,
   getMessageListRowKeys,
+  getMessageSelectionKey,
 } from "@/lib/message-identity";
 import { InboxEmptyState } from "@/components/inbox/InboxEmptyState";
 
@@ -420,7 +421,7 @@ export function MailList({
   );
   const messagesToDisplay = grouping.items;
   const messageRowKeys = getMessageListRowKeys(messagesToDisplay);
-  const selectedMessageKey = getMessageIdentityKey(selectedMessage);
+  const selectedMessageKey = getMessageSelectionKey(selectedMessage);
   // A search that matched nothing is not an empty folder. The term is already
   // in the active filters, so every list can say which search came back empty.
   const searchTerm = activeFilters?.searchTerm?.trim() || undefined;
@@ -500,10 +501,13 @@ export function MailList({
             <MailListItem
               item={item}
               index={index}
-              // A row with no mailbox identity (a virtual Snoozed row, say) has
-              // an empty key, which must never match the empty key of "nothing
-              // selected", or every such row renders as the open message.
-              selected={Boolean(itemKey) && itemKey === selectedMessageKey}
+              // A row nothing can identify has an empty key, which must never
+              // match the empty key of "nothing selected", or every such row
+              // renders as the open message.
+              selected={
+                Boolean(selectedMessageKey) &&
+                getMessageSelectionKey(item) === selectedMessageKey
+              }
               rowTabIndex={getRowTabIndex(index)}
               enableSelection={enableSelection}
               onSelect={guardedSelect}

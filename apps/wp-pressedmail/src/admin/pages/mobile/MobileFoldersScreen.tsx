@@ -39,6 +39,7 @@ import type {
   ImapFolder,
   SystemFolderType,
 } from "@/services/interfaces";
+import { pickFolderOnPhone } from "@/lib/folder-persistence";
 import { cn } from "@/lib/utils";
 import {
   FOLDER_TOTAL_CLASS,
@@ -339,7 +340,7 @@ export function MobileFoldersScreen() {
       ?.accountId ?? 0;
 
   const handleSelect = (folder: string | FolderTarget) => {
-    selectFolder(folder);
+    pickFolderOnPhone(() => selectFolder(folder));
     navigate("/inbox");
   };
 

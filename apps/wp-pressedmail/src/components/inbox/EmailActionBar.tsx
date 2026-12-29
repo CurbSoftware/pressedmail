@@ -92,6 +92,7 @@ import { getCacheService, getInboxService } from "@/services/implementations";
 import {
   getMessageIdentityKey,
   getMessageIdentityRef,
+  getSnoozedRowId,
 } from "@/lib/message-identity";
 import {
   captureRequestPrincipal,
@@ -389,29 +390,23 @@ export function EmailActionBar({
 }: EmailActionBarProps) {
   // On a mailbox shared with this user, a Viewer gets no respond or organize
   // actions, and tags and snooze stay with the owner.
+  // A snoozed row has no mailbox identity, only its account.
   const mailboxRole = useSharedMailboxRole(
-    getMessageIdentityRef(message)?.accountId,
+    getMessageIdentityRef(message)?.accountId ?? message.accountId,
   );
-  const canWrite = mailboxRole.canWrite;
+  // Local rows carry their durable owner. Original UIDs collide across folders
+  // and can change during the parking move, so never resolve a snooze by UID.
+  // The Free build has no local rows, so it reads none of these fields.
+  const snoozeId =
+    !__IS_FREE__ && getSnoozedRowId(message) ? message.snooze_id! : null;
+  // A parked message can only be returned: see getSnoozedRowId.
+  const canWrite = mailboxRole.canWrite && snoozeId === null;
   const onArchive = canWrite ? onArchiveProp : undefined;
   const onMarkUnread = canWrite ? onMarkUnreadProp : undefined;
   const onFolderRecovery = canWrite ? onFolderRecoveryProp : undefined;
   const showOrganizeActions = canWrite && showOrganizeActionsProp;
   const snooze = useOptionalSnooze();
   const snoozeEnabled = useSnoozeEnabled();
-  // Local rows carry their durable owner. Original UIDs collide across folders
-  // and can change during the parking move, so never resolve a snooze by UID.
-  // The Free build has no local rows, so it reads none of these fields.
-  const snoozeId =
-    !__IS_FREE__ &&
-    message.snoozed === true &&
-    Number.isSafeInteger(message.snooze_id) &&
-    Number(message.snooze_id) > 0 &&
-    String(message.id) === `snoozed-${message.snooze_id}` &&
-    Number.isSafeInteger(message.accountId) &&
-    Number(message.accountId) > 0
-      ? message.snooze_id!
-      : null;
   const {
     phishingEnabled,
     isScanning,
@@ -870,8 +865,9 @@ export function EmailActionBar({
       disabled={isLoading}
       orientation={triggerStyle}
       onPrint={handlePrint}
-      onViewHeaders={() => setHeadersOpen(true)}
-      onDownloadEml={handleDownloadEml}
+      // Both read the message on the server, which a snoozed row cannot name.
+      onViewHeaders={snoozeId === null ? () => setHeadersOpen(true) : undefined}
+      onDownloadEml={snoozeId === null ? handleDownloadEml : undefined}
       onCopyReference={handleCopyReference}>
       {children}
     </ReadingPaneMoreMenu>
@@ -1126,7 +1122,7 @@ export function EmailActionBar({
   };
 
   const tagAction = (triggerStyle: ActionTriggerStyle) => {
-    if (!mailboxRole.isOwner) return null;
+    if (!mailboxRole.isOwner || snoozeId !== null) return null;
     if (!tagsEnabled) {
       // Tags unavailable (build flag off or account unresolved): keep a
       // disabled placeholder so the toolbar layout is stable.
@@ -1486,11 +1482,12 @@ export function EmailActionBar({
   // Spam checks are the mailbox owner's: a teammate's request is refused.
   const showSpam =
     !__IS_FREE__ && __ENABLE_SPAM_DETECTION__ && spamEnabled && mailboxRole.isOwner;
-  const showProtect = showPhishing || showSpam;
+  const showProtect = (showPhishing || showSpam) && snoozeId === null;
   // Read the define directly: esbuild can only fold a bare identifier, so behind
   // isAiSummarizeBuildEnabled() this whole control stayed compiled into the Free
   // bundle and was merely hidden at runtime.
-  const showSummarize = __ENABLE_AI_SUMMARIZE__ && aiSummarizeAvailable;
+  const showSummarize =
+    __ENABLE_AI_SUMMARIZE__ && aiSummarizeAvailable && snoozeId === null;
   const recoveryAction = getFolderRecoveryDescriptor(folderRecoveryAction);
 
   // PressedOut is a Pro layout: the Free build compiles none of its ribbon.
@@ -1542,6 +1539,8 @@ export function EmailActionBar({
               />
             </div>
           )}
+
+          {snoozeId !== null && snoozeAction(pressedOutTrigger)}
 
           {showOrganizeActions && (
             <>

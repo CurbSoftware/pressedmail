@@ -12,6 +12,7 @@ import { MobileInboxScreen } from "@/admin/pages/mobile/MobileInboxScreen";
 import { useAppContext } from "@/context/AppProvider";
 import { useOpenMessageFromUrl } from "@/hooks/useOpenMessageFromUrl";
 import { useFolderOperations } from "@/layouts/shared/hooks/useFolderOperations";
+import { pickFolderOnPhone } from "@/lib/folder-persistence";
 import { getMessageIdentityKey } from "@/lib/message-identity";
 import type { EmailMessage, MailProps } from "@/types";
 
@@ -38,7 +39,7 @@ interface ThemedMailLayoutProps extends Omit<
  * A component of its own, so the folder state this reads re-renders nothing but
  * itself.
  */
-function OpenFolderFromUrl() {
+function OpenFolderFromUrl({ phone = false }: { phone?: boolean }) {
   const { selectedNav, selectFolder, getSystemFolder, folders } =
     useFolderOperations();
   const { accounts, selectedAccount, setSelectedAccount } = useAppContext();
@@ -70,7 +71,9 @@ function OpenFolderFromUrl() {
     }
 
     if (requestedFolder.toLowerCase() !== selectedNav.toLowerCase()) {
-      selectFolder(requestedFolder);
+      const select = () => selectFolder(requestedFolder);
+      if (phone) pickFolderOnPhone(select);
+      else select();
     }
     const next = new URLSearchParams(searchParams);
     next.delete("accountId");
@@ -81,6 +84,7 @@ function OpenFolderFromUrl() {
     accounts,
     folders.length,
     getSystemFolder,
+    phone,
     searchParams,
     selectFolder,
     selectedAccount,
@@ -137,7 +141,7 @@ export function ThemedMailLayout({
         data-theme={currentTheme}
         data-layout={currentLayout}
         data-theme-variant="phone">
-        <OpenFolderFromUrl />
+        <OpenFolderFromUrl phone />
         <MobileInboxScreen />
       </div>
     );

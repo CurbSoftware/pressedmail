@@ -287,13 +287,18 @@ export function AppStatusBar({
   // The active process-queue task (e.g. an in-flight sweep) trails the rest of
   // the status so a long-running background operation stays visible.
   const taskFragment = processTaskLabel?.trim() ? processTaskLabel.trim() : "";
-  const right = [
-    syncLabel,
-    errorSuffix,
-    progressSummary,
-    taskFragment,
-    getConnectionLabel(connectionStatus),
-  ]
+  // Without a mailbox nothing is synced or connected, so only a task has news.
+  const right = (
+    hasAccount
+      ? [
+          syncLabel,
+          errorSuffix,
+          progressSummary,
+          taskFragment,
+          getConnectionLabel(connectionStatus),
+        ]
+      : [taskFragment]
+  )
     .filter(Boolean)
     .join(" · ");
 

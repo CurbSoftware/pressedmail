@@ -271,6 +271,7 @@ export function LockGate({ children }: LockGateProps) {
 
   return (
     <div
+      data-pm-gate-frame
       className="relative w-full overflow-hidden bg-background font-sans"
       style={
         {

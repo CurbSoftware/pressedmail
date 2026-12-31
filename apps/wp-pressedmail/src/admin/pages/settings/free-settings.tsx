@@ -83,7 +83,9 @@ function FreeDesktopSettings() {
       <div
         data-test="settings-container"
         className="flex h-full min-h-0 w-full flex-col md:flex-row">
-        <aside className="flex w-full flex-col border-b bg-muted/30 md:h-full md:w-64 md:border-b-0 md:border-r">
+        <aside
+          className="flex w-full flex-col border-b bg-muted/30 md:h-full md:w-64 md:overflow-y-auto md:border-b-0 md:border-r"
+          data-test="settings-tabs">
           {(["personal", "admin", "about"] as FreeSettingsSectionGroup[]).map(
             (group, groupIndex) => {
               const groupSections = grouped[group];

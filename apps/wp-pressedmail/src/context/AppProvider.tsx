@@ -370,7 +370,7 @@ export default function AppProvider({ children }: AppProviderProps) {
         if (!response.ok) {
           const errorData = await response.json();
           const message =
-            !__IS_FREE__ && managed
+            !__IS_FREE__ && managed && errorData?.code !== "ACCOUNT_EXISTS"
               ? managedAccountErrorMessage(
                   errorData?.code ?? errorData?.data?.code,
                 )

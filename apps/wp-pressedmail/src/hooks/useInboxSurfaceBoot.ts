@@ -273,20 +273,21 @@ function resolveBootFolder(
 }
 
 /**
- * Snoozed and Scheduled are PressedMail's own views, so the server's folder
- * list never names them and resolveBootFolder would answer INBOX. On a phone
- * the inbox boots again after every pick in Folders: without this neither view
- * could be opened there. `path` is what the list loads, as in
- * resolveFolderForFetch; the view keeps its own name as the remembered folder.
+ * A phone boots the list again when returning from a message. As in
+ * resolveFolderForFetch, load the underlying folder but remember the view
+ * so the list can restore its filter.
  */
 function resolveBootView(
   folders: ReturnType<typeof useFolderOperations>["folders"],
   preferredFolder?: string | null,
 ): { path: string; view: string } | null {
   const view = preferredFolder?.toLowerCase() ?? "";
+  // A server folder that really has this path wins over a virtual view.
+  if (!view || folders.some((folder) => folder.path.toLowerCase() === view))
+    return null;
+  if (view === "starred" || view === "important")
+    return { path: "INBOX", view };
   if (__IS_FREE__ || (view !== "snoozed" && view !== "scheduled")) return null;
-  // A server folder that really has this name is handled as a folder.
-  if (folders.some((folder) => folder.path.toLowerCase() === view)) return null;
   if (view === "snoozed") return { path: "Snoozed", view };
   const drafts = folders.find((folder) => folder.systemType === "drafts");
   return { path: drafts?.path ?? "Drafts", view };

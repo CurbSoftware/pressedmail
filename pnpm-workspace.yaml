@@ -27,7 +27,7 @@ catalog:
   '@cloudflare/vitest-pool-workers': 0.18.4
   '@eslint/js': 10.0.1
   '@marsidev/react-turnstile': 1.6.0
-  '@next/bundle-analyzer': 16.1.6
+  '@next/bundle-analyzer': 16.5.3
   '@next/eslint-plugin-next': 16.1.6
   '@platejs/ai': 53.0.9
   '@platejs/basic-nodes': 53.0.0
@@ -87,7 +87,7 @@ catalog:
   eslint-config-turbo: 2.8.11
   lucide-react: 0.575.0
   mysql2: 3.23.2
-  next: 16.1.6
+  next: 16.5.3
   next-intl: ^4.8.3
   next-safe-action: ^8.1.3
   next-runtime-env: 3.3.0
@@ -116,10 +116,10 @@ overrides:
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
   'mermaid@10>dompurify': 3.4.15
-  # Next 16.1 asks for sharp ^0.34, whose libheif and librsvg run code from a
-  # crafted image (GHSA-rgj7-g3m4-5g8c, GHSA-wq5f-xc86-pv6w). Drop this once
-  # Next itself asks for 0.35.
-  sharp: 0.35.6
+  # miniflare pins sharp 0.34.5, whose libheif and librsvg run code from a
+  # crafted image (GHSA-rgj7-g3m4-5g8c, GHSA-wq5f-xc86-pv6w). Next asks for
+  # ^0.35.6 itself. Drop this once miniflare moves too.
+  'miniflare>sharp': 0.35.6
 
 packageExtensions:
   '@hookform/resolvers@5.2.2':

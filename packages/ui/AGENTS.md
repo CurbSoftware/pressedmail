@@ -2,10 +2,10 @@
 
 <!-- pressedmail-test-runner-policy -->
 
-PressedMail WP unit tests and heavy website/plugin builds follow the required
-[capped SSH runner policy](../../docs/operations/PRESSEDMAIL-TEST-VM.md). Use routed tests first, then capped build jobs when needed. The full release verification matrix runs on the capped verify VM, and Docker-based audit cells, PMQA lab runs and dashboard database tests on the capped docker VM.
-Missing runner setup must stop a job rather than move it onto the host.
-VM setup uses focused checks; full suites and release gates need a separate task.
+Tests, the release matrix, Docker jobs and heavy website/plugin builds all run on
+this host, one heavy job at a time
+([host budget](../../docs/operations/PRESSEDMAIL-TEST-VM.md#host-budget)). The test
+VMs were removed on 2026-12-07.
 
 - Import as `@kit/ui/<name>`. Only the subpaths in `package.json` `exports` resolve. Some files under `src/makerkit` (dropzone) are not exported.
 - `@kit/ui/plugin` is the PressedMail plugin's component set. Add plugin-only components there, not to the web exports.

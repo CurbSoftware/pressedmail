@@ -196,13 +196,20 @@ body.toplevel_page_pressedmail-plugin #wpfooter {
    the bottom and WordPress grows a second scrollbar. One token, used by every
    rule below that fills the screen. */
 body.toplevel_page_pressedmail-plugin {
-  --pm-admin-viewport: calc(100vh - 32px);
+  --pm-admin-top: 32px;
+  --pm-admin-viewport: calc(100vh - var(--pm-admin-top));
 }
 
 @media screen and (max-width: 782px) {
   body.toplevel_page_pressedmail-plugin {
-    --pm-admin-viewport: calc(100vh - 46px);
+    --pm-admin-top: 46px;
   }
+}
+
+/* No admin bar here, and the dynamic height so a phone's own bars are counted. */
+body.toplevel_page_pressedmail-plugin.pressedmail-immersive {
+  --pm-admin-top: 0px;
+  --pm-admin-viewport: 100dvh;
 }
 
 /* WordPress admin notices.
@@ -219,27 +226,66 @@ body.toplevel_page_pressedmail-plugin {
    reaches this screen is PressedMail's own. Keep those and give them a place to
    sit. #wpbody-content becomes the column: notices at the top, the app taking
    the rest of the height, and the notice strip scrolling on its own if there is
-   a wall of them. Immersive mode is left out because it owns the whole viewport
-   by design. */
-body.toplevel_page_pressedmail-plugin:not(.pressedmail-immersive):has(
+   a wall of them.
+
+   That column is what gets pinned under the admin bar while a notice shows, in
+   every mode. The app used to keep its full viewport height below the notice,
+   so its bottom edge was cut off by exactly the notice's height: on a phone
+   that was the whole tab bar. */
+body.toplevel_page_pressedmail-plugin:has(
+    #wpbody-content > :is(.notice, .update-nag),
+    #wpbody-content > :not(#pressedmail-plugin) :is(.notice, .update-nag)
+  )
+  #wpbody {
+  min-height: max(var(--pm-admin-viewport), var(--wp-admin-menu-height, 0px));
+}
+
+body.toplevel_page_pressedmail-plugin:has(
     #wpbody-content > :is(.notice, .update-nag),
     #wpbody-content > :not(#pressedmail-plugin) :is(.notice, .update-nag)
   )
   #wpbody-content {
+  position: sticky;
+  top: var(--pm-admin-top);
   display: flex;
   flex-direction: column;
-  height: var(--pm-admin-viewport);
+  height: var(--pm-admin-viewport) !important;
+  min-height: 0 !important;
   overflow: hidden;
 }
 
-body.toplevel_page_pressedmail-plugin:not(.pressedmail-immersive):has(
+body.toplevel_page_pressedmail-plugin:has(
     #wpbody-content > :is(.notice, .update-nag),
     #wpbody-content > :not(#pressedmail-plugin) :is(.notice, .update-nag)
   )
   #pressedmail-plugin {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   height: auto !important;
   min-height: 0 !important;
+}
+
+/* Immersive mode stretches every direct child to the window, the empty message
+   region next to the app included. That one would take all the room here. */
+body.toplevel_page_pressedmail-plugin:has(
+    #wpbody-content > :is(.notice, .update-nag),
+    #wpbody-content > :not(#pressedmail-plugin) :is(.notice, .update-nag)
+  )
+  #pressedmail-plugin
+  > div {
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+/* The app, the license screen and the lock screen size themselves to the window
+   inline. Under a notice they fill what is left instead. */
+body.toplevel_page_pressedmail-plugin:has(
+    #wpbody-content > :is(.notice, .update-nag),
+    #wpbody-content > :not(#pressedmail-plugin) :is(.notice, .update-nag)
+  )
+  :is([data-pm-app-frame], [data-pm-gate-frame]) {
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
 }
 
 body.toplevel_page_pressedmail-plugin

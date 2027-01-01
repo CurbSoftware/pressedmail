@@ -82,6 +82,43 @@ interface NotificationResponse {
   accounts?: NotificationAccountResponse[];
 }
 
+async function fetchCounts(): Promise<NotificationResponse> {
+  // WordPress REST cookie auth only treats the request as logged-in when the
+  // nonce is present; without it the route's default permission callback
+  // returns 401. The counts route requires auth, so the GET must carry it.
+  const response = await apiFetch(inboxNotificationCountsRouteApi, {
+    method: "GET",
+    credentials: "same-origin",
+    headers: {},
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to load inbox notification counts.");
+  }
+
+  return (await response.json()) as NotificationResponse;
+}
+
+let loading: { key: string; counts: Promise<NotificationResponse> } | null =
+  null;
+
+/**
+ * The header and the inbox both mount this hook, so both load the counts for
+ * the same accounts at the same moment. They share that request. A refresh
+ * after a change always asks again.
+ */
+function loadCounts(accountsKey: string): Promise<NotificationResponse> {
+  if (loading?.key === accountsKey) return loading.counts;
+  const load = {
+    key: accountsKey,
+    counts: fetchCounts().finally(() => {
+      if (loading === load) loading = null;
+    }),
+  };
+  loading = load;
+  return load.counts;
+}
+
 /**
  * Hook to track new email counts per account.
  * Useful for showing notification badges in account selectors.
@@ -168,24 +205,6 @@ export function useAccountNotifications(): UseAccountNotificationsReturn {
     adminBarNode?.querySelector(".pm-new-mail-dot")?.remove();
   }, []);
 
-  const fetchCounts =
-    React.useCallback(async (): Promise<NotificationResponse> => {
-      // WordPress REST cookie auth only treats the request as logged-in when the
-      // nonce is present; without it the route's default permission callback
-      // returns 401. The counts route requires auth, so the GET must carry it.
-      const response = await apiFetch(inboxNotificationCountsRouteApi, {
-        method: "GET",
-        credentials: "same-origin",
-        headers: {},
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to load inbox notification counts.");
-      }
-
-      return (await response.json()) as NotificationResponse;
-    }, []);
-
   const refreshCounts = React.useCallback(async () => {
     try {
       applyNotificationResponse(await fetchCounts());
@@ -193,7 +212,7 @@ export function useAccountNotifications(): UseAccountNotificationsReturn {
       setHasEndpointError(true);
       clearCounts();
     }
-  }, [applyNotificationResponse, clearCounts, fetchCounts]);
+  }, [applyNotificationResponse, clearCounts]);
 
   // A stable key for the *set* of accounts. The underlying `accounts` array is
   // backed by useLocalStorage and gets a fresh reference on most renders, so
@@ -227,7 +246,7 @@ export function useAccountNotifications(): UseAccountNotificationsReturn {
 
     void (async () => {
       try {
-        const payload = await fetchCounts();
+        const payload = await loadCounts(accountsKey);
         if (!cancelled) {
           applyRef.current(payload);
         }
@@ -242,7 +261,7 @@ export function useAccountNotifications(): UseAccountNotificationsReturn {
     return () => {
       cancelled = true;
     };
-  }, [accountsKey, fetchCounts]);
+  }, [accountsKey]);
 
   const totalNewCount = React.useMemo(() => {
     let total = 0;

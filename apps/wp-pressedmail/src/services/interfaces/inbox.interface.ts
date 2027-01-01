@@ -45,6 +45,11 @@ export interface LoadMessagesOptions {
   folderMap?: Record<string | number, string>;
   /** Keep the existing list visible while loading in the background */
   silent?: boolean;
+  /**
+   * Answer with the page on screen, without a request, when it is exactly this
+   * one and it landed at or after this time (ms).
+   */
+  unlessLoadedSince?: number;
   /** Effective list grouping mode for the requested page. */
   grouping?: EmailListGroupingMode;
   /** Mailbox-wide ordering applied by the server before pagination. */
@@ -283,6 +288,9 @@ export interface IInboxOperations {
    */
   removeMessage(messageId: string | number, options?: { quiet?: boolean }): void;
 
+  /** Called when removals took every row of a page and the folder has more. */
+  onPageEmptied: ((page: number, size: number) => void) | null;
+
   /**
    * Get the current request generation counter.
    * Callers should capture this before issuing a sync request and pass it
@@ -290,6 +298,21 @@ export interface IInboxOperations {
    * rejected.
    */
   getRequestGeneration(): number;
+
+  /** Why the open list could not be loaded, until an answer for it comes. */
+  getLoadError(): string | null;
+
+  /** How often in a row the server said it has not read the open list yet. */
+  getUnreadAnswers(): number;
+
+  /** The server is at work on the mailbox, so the list gets all its tries again. */
+  noteSyncProgress(): void;
+
+  /** What to ask for to get the open list again: the same page, or all the rows of an endless one. */
+  openListOptions(): LoadMessagesOptions;
+
+  /** Store the open list as it is, with the time it was read. */
+  cacheSnapshot(): void;
 
   /**
    * Merge a delta payload into the currently loaded folder snapshot.

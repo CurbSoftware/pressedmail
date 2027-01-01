@@ -48,6 +48,7 @@ import {
 } from "@/lib/consolidated-account-scope";
 import { serializeConsolidatedFolderMap } from "@/lib/consolidated-folder-map";
 import { lastLocalActionAt } from "@/lib/tab-channel";
+import { getUserPreferencesSnapshot } from "@/hooks/useUserPreferences";
 import {
   parseConsolidatedAccountReadiness,
   type ConsolidatedAccountReadiness,
@@ -70,6 +71,8 @@ import {
 const DEFAULT_LIMIT = 50;
 /** The most rows a refresh re-requests to keep a list that has grown past one page. */
 const MAX_REFRESH_LIMIT = 100;
+/** A folder that is still not read after this many tries is reported as not loaded. */
+const MAX_UNREAD_ANSWERS = 5;
 
 /**
  * The limit a reload of the list already on screen asks for: at least the rows on screen (up to the server's own ceiling), so
@@ -79,6 +82,15 @@ const MAX_REFRESH_LIMIT = 100;
 export function refreshLimit(currentLimit: number, onScreen: number): number {
   return Math.max(currentLimit, Math.min(onScreen, MAX_REFRESH_LIMIT));
 }
+
+/** Whether a list may open where it was left. An endless one has no way up from a later page. */
+function canOpenAt(offset: number): boolean {
+  return (
+    offset === 0 ||
+    getUserPreferencesSnapshot().email_list_mode !== "lazy_loading"
+  );
+}
+
 const LOAD_MORE_LIMIT = 25;
 const LOAD_MORE_NETWORK_COOLDOWN_MS = 8_000;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -807,6 +819,10 @@ export class InboxService implements IInboxOperations {
   private _threadGroups: EmailThreadGroupMap = {};
   private _selectedMessage: EmailMessage | null = null;
   private _isLoading = false;
+  // The load that turned `_isLoading` on last. Only that one turns it off: an
+  // aborted load of the mailbox before ended the loading of the next one, and
+  // its list then called itself empty until the page came.
+  private _loadingRequest = 0;
   private _isLoadingMore = false;
   private _hasMore = false;
   private _totalCount = 0;
@@ -821,11 +837,24 @@ export class InboxService implements IInboxOperations {
   private _currentLimit = DEFAULT_LIMIT;
   private _currentGrouping: EmailListGroupingMode = "list";
   private _currentSort: MessageListSort = "newest";
+  // The rows on screen are this mailbox in its previous order or grouping,
+  // kept until the new page lands. Not to be stored or added to as if they
+  // were the new one.
+  private _rowsOfPreviousView = false;
   private _offset = 0;
   private _loadMoreCooldownUntil = 0;
   private _lastLoadMoreError = "";
   private _currentSyncToken: string | null = null;
+  // Null until the server has said what this list holds. An empty list is an
+  // empty folder only once this is set.
   private _lastSyncedAt: number | null = null;
+  // Why the open list could not be loaded. Only an answer for it clears this.
+  private _loadError: string | null = null;
+  // Answers in a row that the folder has not been read yet.
+  private _unreadAnswers = 0;
+  /** Rows hidden while the server still decides about them. */
+  private _undecided = new Set<string>();
+  onPageEmptied: IInboxOperations["onPageEmptied"] = null;
 
   // Per-folder state map for instant folder switches (LRU, max 10 entries)
   private _folderStates = new Map<string, FolderStateSnapshot>();
@@ -930,6 +959,14 @@ export class InboxService implements IInboxOperations {
     }
   }
 
+  /** The server refused to remove these rows, so nothing is open about them. */
+  forgetHiddenRows(messageIds: readonly (string | number)[]): void {
+    for (const id of messageIds) {
+      const token = canonicalMessageToken(id);
+      if (token) this._undecided.delete(token);
+    }
+  }
+
   get currentFolder(): string {
     return this._currentFolder;
   }
@@ -961,6 +998,40 @@ export class InboxService implements IInboxOperations {
 
   getLastSyncedAt(): number | null {
     return this._lastSyncedAt;
+  }
+
+  getLoadError(): string | null {
+    return this._loadError;
+  }
+
+  getUnreadAnswers(): number {
+    return this._unreadAnswers;
+  }
+
+  /** The open list was answered, or with null it is another list from here on. */
+  private setLastSyncedAt(at: number | null): void {
+    this._lastSyncedAt = at;
+    this._loadError = null;
+    this._unreadAnswers = 0;
+  }
+
+  noteSyncProgress(): void {
+    if (this._unreadAnswers < 2) return;
+    if (this._unreadAnswers > MAX_UNREAD_ANSWERS) this._loadError = null;
+    this._unreadAnswers = 1;
+    this.notify();
+  }
+
+  openListOptions(): LoadMessagesOptions {
+    return {
+      accountId: this._currentAccountId ?? "",
+      folder: this._currentFolder,
+      offset: this._currentOffsetStart,
+      limit: refreshLimit(this._currentLimit, this._messages.length),
+      grouping: this._currentGrouping,
+      sort: this._currentSort,
+      ...combinedRequestOptions(this),
+    };
   }
 
   private getSnapshotCacheKey(
@@ -1055,6 +1126,7 @@ export class InboxService implements IInboxOperations {
     clearSelectedIfMissing = true,
   ): void {
     this._messages = cached.messages.map(normalizeMessage);
+    this._rowsOfPreviousView = false;
     this._filteredMessages = filterMessages(
       this._messages,
       this._activeFilters,
@@ -1072,7 +1144,7 @@ export class InboxService implements IInboxOperations {
     );
     this._hasMore = cached.hasMore ?? this._offset < this._totalCount;
     this._currentSyncToken = cached.syncToken ?? null;
-    this._lastSyncedAt = cached.lastSyncedAt ?? cached.timestamp ?? Date.now();
+    this.setLastSyncedAt(cached.lastSyncedAt ?? cached.timestamp ?? Date.now());
     this._currentGrouping = cached.grouping ?? this._currentGrouping;
     this.reconcileSelectedMessage(this._messages, clearSelectedIfMissing);
   }
@@ -1108,7 +1180,8 @@ export class InboxService implements IInboxOperations {
       this._currentSort,
     ),
   ): void {
-    if (!this.cache) {
+    // What a folder opens with, so never a later page.
+    if (!this.cache || snapshot.offsetStart > 0) {
       return;
     }
 
@@ -1134,8 +1207,8 @@ export class InboxService implements IInboxOperations {
     );
   }
 
-  private cacheSnapshot(): void {
-    if (this._currentAccountId === null) {
+  cacheSnapshot(): void {
+    if (this._currentAccountId === null || this._rowsOfPreviousView) {
       return;
     }
 
@@ -1214,7 +1287,7 @@ export class InboxService implements IInboxOperations {
   }
 
   private saveFolderState(): void {
-    if (this._currentAccountId === null) return;
+    if (this._currentAccountId === null || this._rowsOfPreviousView) return;
 
     const key = this.getFolderStateKey(
       this._currentAccountId,
@@ -1274,7 +1347,7 @@ export class InboxService implements IInboxOperations {
       filterSignature,
     );
     const snapshot = this._folderStates.get(key);
-    if (!snapshot) return null;
+    if (!snapshot || !canOpenAt(snapshot.offsetStart)) return null;
 
     // LRU: move to end (most recently accessed)
     this._folderStates.delete(key);
@@ -1283,8 +1356,22 @@ export class InboxService implements IInboxOperations {
     return snapshot;
   }
 
+  private clearRows(): void {
+    this._messages = [];
+    this._rowsOfPreviousView = false;
+    this._filteredMessages = [];
+    this._groupedMessages = [];
+    this._threadGroups = {};
+    this._offset = 0;
+    this._totalCount = 0;
+    this._hasMore = false;
+    this._currentSyncToken = null;
+    this.setLastSyncedAt(null);
+  }
+
   private hydrateFromFolderState(snapshot: FolderStateSnapshot): void {
     this._messages = snapshot.messages;
+    this._rowsOfPreviousView = false;
     this._filteredMessages = snapshot.filteredMessages;
     this._groupedMessages = snapshot.groupedMessages;
     this._threadGroups = snapshot.threadGroups;
@@ -1295,7 +1382,7 @@ export class InboxService implements IInboxOperations {
     this._currentLimit = snapshot.limit;
     this._hasMore = snapshot.hasMore;
     this._currentSyncToken = snapshot.syncToken;
-    this._lastSyncedAt = snapshot.lastSyncedAt;
+    this.setLastSyncedAt(snapshot.lastSyncedAt);
     this._currentGrouping = snapshot.grouping;
     this._scrollPosition = snapshot.scrollPosition;
     this._isLoading = false;
@@ -1327,6 +1414,23 @@ export class InboxService implements IInboxOperations {
     const { requestScopeId } = combinedRequest
       ? resolveConsolidatedRequestScope(options.accountId, options.accountIds)
       : { requestScopeId: options.accountId };
+    const isOpenList =
+      isSameRequestScope(requestScopeId, this._currentAccountId) &&
+      isSameFolderPath(options.folder ?? "INBOX", this._currentFolder) &&
+      grouping === this._currentGrouping &&
+      sort === this._currentSort;
+    // The boot asks for the list it finds. A person can be on a later page of it
+    // by then: asking for page one took them back and dropped the page they chose.
+    if (
+      options.unlessLoadedSince !== undefined &&
+      options.offset === undefined &&
+      isOpenList &&
+      this._currentOffsetStart > 0 &&
+      canOpenAt(this._currentOffsetStart) &&
+      (options.limit ?? DEFAULT_LIMIT) === this._currentLimit
+    ) {
+      options = { ...options, offset: this._currentOffsetStart };
+    }
 
     // Dedup key does NOT include forceRefresh, a forced refresh overrides
     // any in-flight non-forced request by waiting for it then refetching.
@@ -1357,11 +1461,8 @@ export class InboxService implements IInboxOperations {
     if (
       inFlight &&
       !options.forceRefresh &&
-      isSameRequestScope(requestScopeId, this._currentAccountId) &&
-      isSameFolderPath(options.folder ?? "INBOX", this._currentFolder) &&
-      (options.offset ?? 0) === this._currentOffsetStart &&
-      grouping === this._currentGrouping &&
-      sort === this._currentSort
+      isOpenList &&
+      (options.offset ?? 0) === this._currentOffsetStart
     ) {
       return inFlight;
     }
@@ -1617,11 +1718,22 @@ export class InboxService implements IInboxOperations {
     const { requestScopeId, accountIds: consolidatedAccountIds } = consolidated
       ? resolveConsolidatedRequestScope(accountId, options.accountIds)
       : { requestScopeId: accountId, accountIds: [] };
-    const consolidatedFolderMapKey = consolidated
-      ? (serializeConsolidatedFolderMap(options.folderMap) ?? "")
-      : "";
+    // Every mailbox has its INBOX, so a map of them says nothing. It comes with
+    // the folders, and the list opened before them is the same list.
+    const consolidatedFolderMapKey =
+      consolidated && !isSameFolderPath(folder, "INBOX")
+        ? (serializeConsolidatedFolderMap(options.folderMap) ?? "")
+        : "";
 
     const previousCombined = __SINGLE_MAILBOX__ ? null : getCombinedScope(this);
+    // Another account or folder: its rows go at once, old mail never stands
+    // under a new name. A new order, grouping or folder map is the same mailbox
+    // shown another way, and its rows stay until the new page lands.
+    const isNewMailbox =
+      !isSameRequestScope(requestScopeId, this._currentAccountId) ||
+      !isSameFolderPath(folder, this._currentFolder) ||
+      (!__SINGLE_MAILBOX__ && consolidated !== (previousCombined !== null));
+    const isNewGrouping = grouping !== this._currentGrouping;
     const isNewContext =
       requestScopeId !== this._currentAccountId ||
       folder !== this._currentFolder ||
@@ -1629,8 +1741,30 @@ export class InboxService implements IInboxOperations {
         (consolidated !== (previousCombined !== null) ||
           consolidatedFolderMapKey !==
             (previousCombined?.folderMapKey ?? ""))) ||
-      grouping !== this._currentGrouping ||
+      isNewGrouping ||
       sort !== this._currentSort;
+
+    if (
+      options.unlessLoadedSince !== undefined &&
+      !isNewContext &&
+      !this._isLoading &&
+      !this._rowsOfPreviousView &&
+      this._messages.length > 0 &&
+      offset === this._currentOffsetStart &&
+      limit === this._currentLimit &&
+      (this._lastSyncedAt ?? 0) >= options.unlessLoadedSince
+    ) {
+      return {
+        success: true,
+        messages: this._messages,
+        total: this._totalCount,
+        hasMore: this._hasMore,
+        fromCache: true,
+        syncToken: this._currentSyncToken,
+        lastSyncedAt: this._lastSyncedAt,
+        threadGroups: this._threadGroups,
+      };
+    }
 
     // Save current folder state before switching to a new context
     if (
@@ -1712,11 +1846,14 @@ export class InboxService implements IInboxOperations {
             cachedSnapshot.messages.length,
           )
         : null;
+      // A smaller one only if the folder ends there: 50 of 250 are not the
+      // page of 100, and page two would start after the 50 nobody saw.
       const safeSnapshot =
         offset === 0 &&
         cachedSnapshot &&
         snapshotLoadedCount !== null &&
-        snapshotLoadedCount <= limit
+        (snapshotLoadedCount === limit ||
+          (snapshotLoadedCount < limit && !cachedSnapshot.hasMore))
           ? cachedSnapshot
           : null;
       const cached = cachedPage ?? safeSnapshot;
@@ -1768,19 +1905,20 @@ export class InboxService implements IInboxOperations {
       }
     }
 
-    if (isNewContext && !silent) {
+    if (isNewContext && !isNewMailbox && !silent && this._messages.length > 0) {
+      this._rowsOfPreviousView = true;
+      // Messages and conversations are counted differently, and a page number
+      // worked out from the other count can lie past the end.
+      if (isNewGrouping) this._totalCount = 0;
+      this._loadMoreCooldownUntil = 0;
+      this._lastLoadMoreError = "";
+      this._isLoading = true;
+      this.notify();
+    } else if (isNewContext && !silent) {
       // Genuine folder/scope switch with no restorable cache: clear and enter the
       // loading state in a SINGLE notify so the UI renders one skeleton frame
       // instead of flashing empty-then-loading.
-      this._offset = 0;
-      this._totalCount = 0;
-      this._messages = [];
-      this._filteredMessages = [];
-      this._groupedMessages = [];
-      this._threadGroups = {};
-      this._hasMore = false;
-      this._currentSyncToken = null;
-      this._lastSyncedAt = null;
+      this.clearRows();
       this._loadMoreCooldownUntil = 0;
       this._lastLoadMoreError = "";
       this._isLoading = true;
@@ -1790,6 +1928,10 @@ export class InboxService implements IInboxOperations {
       this._isLoading = true;
       this.notify();
     }
+    const loadingRequest = silent ? null : ++this._loadingRequest;
+    // Asked for again, so it gets all its tries again.
+    if (!silent) this._unreadAnswers = 0;
+    let failure: string | null = null;
 
     // Owned abort controller + generation snapshot so a context switch during
     // this fetch cancels it and a superseded completion never overwrites state.
@@ -1912,6 +2054,7 @@ export class InboxService implements IInboxOperations {
         this._hasMore = false;
         const errorMsg =
           data.message || __("Failed to load messages", "pressedmail");
+        failure = errorMsg;
         const authDetected = isAuthError(errorMsg);
 
         if (authDetected && this.connectionState) {
@@ -2070,7 +2213,7 @@ export class InboxService implements IInboxOperations {
       // a delete). The page may predate that commit and would revert it until the
       // next refresh, so fetch again rather than apply or cache it.
       if (lastLocalActionAt() > requestStartedAt) {
-        return this._loadMessagesImpl({ ...options, forceRefresh: true });
+        return await this._loadMessagesImpl({ ...options, forceRefresh: true });
       }
 
       // A still-warming mirror can serve an empty served_partial page; that must
@@ -2084,9 +2227,10 @@ export class InboxService implements IInboxOperations {
         normalizedMessages.length === 0 &&
         this._messages.length > 0 &&
         offset === 0 &&
-        !isNewContext
+        !isNewMailbox &&
+        !this._rowsOfPreviousView
       ) {
-        this._lastSyncedAt = lastSyncedAt;
+        this.setLastSyncedAt(lastSyncedAt);
         this._currentSyncToken = syncToken;
         this.notify();
         return {
@@ -2103,6 +2247,7 @@ export class InboxService implements IInboxOperations {
       }
 
       this._messages = normalizedMessages;
+      this._rowsOfPreviousView = false;
       this._filteredMessages = filterMessages(
         normalizedMessages,
         this._activeFilters,
@@ -2117,7 +2262,18 @@ export class InboxService implements IInboxOperations {
       this._offset = offset + normalizedMessages.length;
       this._hasMore = this._offset < this._totalCount;
       this._currentSyncToken = syncToken;
-      this._lastSyncedAt = lastSyncedAt;
+      const unreadAnswers =
+        servedPartial === true && normalizedMessages.length === 0
+          ? this._unreadAnswers + 1
+          : 0;
+      this.setLastSyncedAt(unreadAnswers > 0 ? null : lastSyncedAt);
+      this._unreadAnswers = unreadAnswers;
+      if (unreadAnswers > MAX_UNREAD_ANSWERS) {
+        this._loadError = __(
+          "This is taking longer than expected, so PressedMail stopped waiting. Your site may be busy. Try again in a moment.",
+          "pressedmail",
+        );
+      }
       if (!__SINGLE_MAILBOX__) {
         combinedReadiness.set(this, consolidatedAccountReadiness);
       }
@@ -2182,6 +2338,7 @@ export class InboxService implements IInboxOperations {
         error instanceof Error
           ? error.message
           : __("Failed to load messages", "pressedmail");
+      failure = errorMsg;
       const authDetected = isAuthError(errorMsg);
 
       if (authDetected && this.connectionState) {
@@ -2207,10 +2364,22 @@ export class InboxService implements IInboxOperations {
       if (requestController) {
         this._activeListControllers.delete(requestController);
       }
-      if (!silent) {
-        this._isLoading = false;
-        this.notify();
+      // The new order or grouping did not come. Its error only shows on an
+      // empty list, and the old rows under it would be neither.
+      if (!silent && this._rowsOfPreviousView && !isSuperseded()) {
+        this.clearRows();
       }
+      const isLatest = loadingRequest === this._loadingRequest;
+      if (isLatest) this._isLoading = false;
+      // Nobody waits for a silent load, unless there is nothing else to show.
+      if (
+        failure !== null &&
+        (isLatest ||
+          (this._messages.length === 0 && this._lastSyncedAt === null))
+      ) {
+        this._loadError = failure;
+      }
+      if (!silent || failure !== null) this.notify();
     }
   }
 
@@ -2221,7 +2390,8 @@ export class InboxService implements IInboxOperations {
       this._isLoadingMore ||
       !this._hasMore ||
       this._offset <= 0 ||
-      this._messages.length === 0
+      this._messages.length === 0 ||
+      this._rowsOfPreviousView
     ) {
       return {
         success: false,
@@ -2451,7 +2621,7 @@ export class InboxService implements IInboxOperations {
       this._totalCount = nextTotalCount;
       this._hasMore = this._messages.length < this._totalCount;
       this._currentSyncToken = nextSyncToken;
-      this._lastSyncedAt = lastSyncedAt;
+      this.setLastSyncedAt(lastSyncedAt);
       // Appending a page only ever adds rows, so it cannot take the selected
       // message away. One opened by its identity, from a link, is older than the
       // loaded list and is not in it, and clearing it would close the reading pane.
@@ -2805,8 +2975,22 @@ export class InboxService implements IInboxOperations {
     this._totalCount = Math.max(0, this._totalCount - 1);
     this._offset = this._messages.length;
     this._hasMore = this._messages.length < this._totalCount;
+    this.notePageEmptied();
     this.cacheSnapshot();
     this.notify();
+  }
+
+  /**
+   * A removal took the last row of the page and the folder goes on. What moves up
+   * is not known until it is read, and not before the server has decided about
+   * every hidden row: until then the page still holds them.
+   */
+  private notePageEmptied(): void {
+    if (this._messages.length > 0 || this._totalCount === 0) return;
+    this.setLastSyncedAt(null);
+    if (this._undecided.size > 0) return;
+    const size = this._currentLimit;
+    this.onPageEmptied?.(Math.floor(this._currentOffsetStart / size) + 1, size);
   }
 
   removeMessage(
@@ -2828,6 +3012,8 @@ export class InboxService implements IInboxOperations {
     // bound to that draft must not close (and drop its edits) for a delete the
     // server may still refuse; it hears the confirmed removal that follows.
     if (!options?.quiet) removalListeners.forEach((listener) => listener(token));
+    const wasUndecided = this._undecided.delete(token);
+    if (options?.quiet) this._undecided.add(token);
     const knownMessages = [
       ...this._messages,
       ...Object.values(this._threadGroups).flat(),
@@ -2838,6 +3024,7 @@ export class InboxService implements IInboxOperations {
       this.matchesMessageId(msg, token),
     );
     // Remove from messages array
+    const rowsBefore = this._messages.length;
     this._messages = this._messages.filter(
       (msg) => !this.matchesMessageId(msg, messageId),
     );
@@ -2898,8 +3085,9 @@ export class InboxService implements IInboxOperations {
       }
     }
 
-    // Update total count
-    if (removedKnownMessage) {
+    // Update total count. Conversations are counted by their rows, not their mail.
+    const rowLeft = this._messages.length < rowsBefore;
+    if (this._currentGrouping === "threads" ? rowLeft : removedKnownMessage) {
       this._totalCount = Math.max(0, this._totalCount - 1);
     }
     this._offset = this._messages.length;
@@ -2910,6 +3098,7 @@ export class InboxService implements IInboxOperations {
       this.cache.removeMessage(String(ref.accountId), token);
     }
 
+    if (rowLeft || wasUndecided) this.notePageEmptied();
     this.cacheSnapshot();
     this.notify();
   }
@@ -2939,6 +3128,12 @@ export class InboxService implements IInboxOperations {
 
     // Reject stale deltas from before the last context switch/reset.
     if (generation !== undefined && generation < this._requestGeneration) {
+      return false;
+    }
+
+    // "Nothing changed" since an answer that was not complete does not make the
+    // folder empty. The page itself says that.
+    if (this._messages.length === 0 && this._lastSyncedAt === null) {
       return false;
     }
 
@@ -3077,7 +3272,7 @@ export class InboxService implements IInboxOperations {
     this._offset = this._messages.length;
     this._hasMore = this._messages.length < this._totalCount;
     this._currentSyncToken = delta.syncToken;
-    this._lastSyncedAt = Date.now();
+    this.setLastSyncedAt(Date.now());
 
     const selectedId = this._selectedMessage
       ? getMessageIdentityKey(this._selectedMessage)
@@ -3110,6 +3305,7 @@ export class InboxService implements IInboxOperations {
       combinedReadiness.set(this, delta.consolidatedAccountReadiness);
     }
 
+    if (deletedTokens.length > 0) this.notePageEmptied();
     this.cacheSnapshot();
     this.notify();
     return true;
@@ -3172,7 +3368,7 @@ export class InboxService implements IInboxOperations {
     this._loadMoreCooldownUntil = 0;
     this._lastLoadMoreError = "";
     this._currentSyncToken = null;
-    this._lastSyncedAt = null;
+    this.setLastSyncedAt(null);
     this._folderStates.clear();
     this._inFlightRequests.clear();
     this.notify();
@@ -3217,7 +3413,7 @@ export class InboxService implements IInboxOperations {
     this._loadMoreCooldownUntil = 0;
     this._lastLoadMoreError = "";
     this._currentSyncToken = null;
-    this._lastSyncedAt = null;
+    this.setLastSyncedAt(null);
 
     // Try to restore from saved state for the new context
     const savedState = this.restoreFolderState(accountId, folder);

@@ -1,9 +1,9 @@
 {
-  "source_tag": "pressedmail-v1.14.2",
-  "public_source_tag": "v1.14.2",
-  "version": "1.14.2",
-  "verified_lock_sha256": "2f979d9ce6f490eb14be34af67edebff1241c283119457bdc4095463e77d203f",
-  "verified_source_sha256": "e4bd6592487b74aade5eaa24b6ae6929dbab63e9976c4dc5ff4f7140565abe21",
-  "verified_dist_zip_sha256": "e8d277ff1feece037399cdfdb15a0754cb81875a0c76a6d02a2695990f367c65",
+  "source_tag": "pressedmail-v1.14.3",
+  "public_source_tag": "v1.14.3",
+  "version": "1.14.3",
+  "verified_lock_sha256": "f7d2de3e4b7cc2bba56f60689fbf2e599a80bdd816988c2b9f96fff7c9749e5d",
+  "verified_source_sha256": "d27384bbe12efe0ebf615dbfaf7f2e759bf02a637e2cd06cf6c8a7281540c2a5",
+  "verified_dist_zip_sha256": "717d829eeccdd1a8beea65a039cbc096967fcf174848b6750ee98c5003803eb2",
   "verified_dist_files": 37
 }

@@ -10,6 +10,7 @@ import {
 
 import { Button } from "@kit/ui/plugin";
 import { EmailRefreshIcon } from "@/components/icons/MailActionIcons";
+import { MailListSkeleton } from "@/components/inbox/mail-list-skeleton";
 import { useInbox, useInboxState } from "@/context/InboxContext";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +20,7 @@ interface InboxEmptyStateProps {
   className?: string;
   /** Title override (e.g. an error heading). Defaults to "No messages". */
   title?: string;
-  /** Subtitle override. Ignored while a fetch is in flight ("Syncing…"). */
+  /** Subtitle override. */
   description?: string;
   /** Current folder, so the copy matches what the user is looking at. */
   folder?: string;
@@ -29,7 +30,7 @@ interface InboxEmptyStateProps {
   error?: string;
   /** Search term, shown for the search variant. */
   searchTerm?: string;
-  /** Retry handler for the error variant. Falls back to a folder refresh. */
+  /** Retry handler for the error variant. Falls back to the inbox's own. */
   onRetry?: () => void;
 }
 
@@ -55,7 +56,8 @@ function isLocalFolder(folder?: string): boolean {
  * with nothing to fetch, a search that matched nothing is not an empty folder,
  * and a failed load is not an empty folder either. That last one was the worst
  * of them: people were told their mail was gone when the server had simply not
- * answered.
+ * answered. So while no answer has come this is the loading list, whoever
+ * draws it.
  */
 export const InboxEmptyState = memo(function InboxEmptyState({
   className,
@@ -67,13 +69,17 @@ export const InboxEmptyState = memo(function InboxEmptyState({
   searchTerm,
   onRetry,
 }: InboxEmptyStateProps) {
-  // Straight from the inbox: useMailOperations only forwards this refresh and
-  // reports the same isLoading twice, and reaching it required a composer
-  // provider that an empty message list has no business needing.
-  const { refreshMessages } = useInbox();
-  const { isLoading: busy } = useInboxState();
+  // Straight from the inbox: useMailOperations only forwards this refresh, and
+  // reaching it required a composer provider that an empty message list has no
+  // business needing.
+  const { refreshMessages, retryInit } = useInbox();
+  const { emptyListMeans } = useInboxState();
   const normalizedFolder = (folder ?? "").trim().toLowerCase();
-  const isError = variant === "error";
+  const isError = variant === "error" || emptyListMeans === "failed";
+
+  if (!isError && emptyListMeans === "loading") {
+    return <MailListSkeleton count={10} />;
+  }
 
   const copy = (() => {
     if (isError) {
@@ -167,19 +173,15 @@ export const InboxEmptyState = memo(function InboxEmptyState({
       <div className="space-y-1">
         <h3 className="font-medium text-sm">{copy.title}</h3>
         <p className="text-xs text-muted-foreground">
-          {busy && !isError ? __("Syncing…", "pressedmail") : copy.description}
+          {copy.description}
         </p>
       </div>
       {isError ? (
         <Button
           variant="outline"
           size="sm"
-          // Asked for by the person, so it syncs the mailbox first; only
-          // automatic reloads reread the list alone.
-          onClick={() =>
-            onRetry ? onRetry() : void refreshMessages({ sync: true })
-          }
-          className="h-7 text-xs"
+          onClick={() => (onRetry ?? retryInit)()}
+          className="h-7 text-xs pointer-coarse:min-h-11"
           data-test="empty-state-retry">
           {__("Try again", "pressedmail")}
         </Button>
@@ -188,20 +190,32 @@ export const InboxEmptyState = memo(function InboxEmptyState({
           variant="outline"
           size="sm"
           onClick={() => void refreshMessages({ sync: true })}
-          disabled={busy}
-          className="h-7 text-xs"
+          className="h-7 text-xs pointer-coarse:min-h-11"
           data-test="empty-state-refresh">
-          <EmailRefreshIcon
-            className={cn("h-3 w-3 mr-1", busy && "animate-spin")}
-            aria-hidden="true"
-          />
-          {busy
-            ? __("Syncing…", "pressedmail")
-            : __("Get emails", "pressedmail")}
+          <EmailRefreshIcon className="h-3 w-3 mr-1" aria-hidden="true" />
+          {__("Get emails", "pressedmail")}
         </Button>
       ) : null}
     </div>
   );
 });
+
+/**
+ * Tells a screen reader, once, that the list is loading or empty. Every layout
+ * draws that in its own way, and none of them says it. A failure is an alert of
+ * its own, and rows speak for themselves.
+ */
+export function ListStatus() {
+  const { messages, emptyListMeans } = useInboxState();
+  return (
+    <p role="status" className="sr-only" data-test="list-status">
+      {messages.length > 0 || emptyListMeans === "failed"
+        ? null
+        : emptyListMeans === "loading"
+          ? __("Loading messages...", "pressedmail")
+          : __("No messages", "pressedmail")}
+    </p>
+  );
+}
 
 export default InboxEmptyState;

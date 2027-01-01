@@ -380,6 +380,13 @@ function getMessageIdsFromMessages(messages: EmailMessage[]): string[] {
 /**
  * Inbox context value interface.
  */
+export type EmptyListMeaning = "loading" | "failed" | "empty";
+
+// A list the server has not read yet is asked for again after this long, and
+// after twice as long each time. The list is a rate-limited read (50 a minute).
+const ASK_AGAIN_MS = 1_500;
+const ASK_AGAIN_MAX_MS = 8_000;
+
 export interface InboxContextValue {
   // ============== Services ==============
   /** Cache service instance */
@@ -404,6 +411,8 @@ export interface InboxContextValue {
   threadGroups: EmailThreadGroupMap;
   /** Whether messages are loading */
   isLoading: boolean;
+  /** What a list without rows means. Only "empty" is the server's word. */
+  emptyListMeans: EmptyListMeaning;
   /**
    * True while an explicit Refresh press is in flight (refresh-account, queue
    * drain, then the list reload). `isLoading` only flips inside the reload at
@@ -638,6 +647,7 @@ const defaultContextValue: InboxContextValue = {
   groupedMessages: [],
   threadGroups: {},
   isLoading: false,
+  emptyListMeans: "loading",
   isRefreshing: false,
   isLoadingMore: false,
   hasMore: false,
@@ -1265,10 +1275,6 @@ export function InboxProvider({
   // ============== Inbox Operations ==============
   const loadMessages = useCallback(
     async (options: LoadMessagesOptions): Promise<LoadMessagesResult> => {
-      if (!options.silent) {
-        setInitError(null);
-      }
-
       const enrichedOptions =
         !__SINGLE_MAILBOX__ && options.consolidated && !options.folderMap
           ? {
@@ -1303,7 +1309,6 @@ export function InboxProvider({
       }
 
       if (result.success) {
-        setInitError(null);
         setNumberOfMessages(result.total);
         if (result.syncToken) {
           syncService.setSyncToken(
@@ -1312,12 +1317,6 @@ export function InboxProvider({
             result.syncToken,
           );
         }
-      } else if (
-        result.error &&
-        result.error !== "Request aborted" &&
-        !options.silent
-      ) {
-        setInitError(result.error);
       }
 
       return result;
@@ -1445,6 +1444,14 @@ export function InboxProvider({
       selectedAccountId,
     ],
   );
+
+  // The page that moved up, or the last one there is now.
+  useEffect(() => {
+    inboxService.onPageEmptied = (page, size) => void loadPage(page, size);
+    return () => {
+      inboxService.onPageEmptied = null;
+    };
+  }, [inboxService, loadPage]);
 
   const runRefreshMessages = useCallback(
     async ({
@@ -1754,17 +1761,22 @@ export function InboxProvider({
 
   // Delete, move, archive and read state change the visible list before the
   // server answers. Taken as the change starts, this returns what undoes it
-  // when the server refuses: the cached pages and kept snapshots of the view
+  // when the server refuses: the rows it hid (`hiddenIds`) are no longer
+  // waited for, the cached pages and kept snapshots of the view
   // and of each source folder go, so reopening them asks the server again, and
   // the list rereads itself only while it still shows that view (by then the
   // person may be looking at another folder or account). Not awaited: the
   // caller's error toast must not wait on a list read. `reread` is false when
   // an identity conflict refreshes the view itself.
   const captureRestore = useCallback(
-    (sourceFolders: readonly string[]): ((reread?: boolean) => void) => {
+    (
+      sourceFolders: readonly string[],
+      hiddenIds: readonly (string | number)[] = [],
+    ): ((reread?: boolean) => void) => {
       const view = captureViewScope();
       const folders = new Set([inboxService.currentFolder, ...sourceFolders]);
       return (reread = true) => {
+        inboxService.forgetHiddenRows(hiddenIds);
         for (const folder of folders)
           inboxService.invalidateFolderMessages(folder);
         if (reread && captureViewScope() === view)
@@ -2202,7 +2214,10 @@ export function InboxProvider({
       const messageRef = resolveMessageRef(messageId);
       if (!messageRef) return reportIdentityConflict();
       // The row leaves the list now; the server's answer confirms or restores it.
-      const restore = captureRestore([messageRef.folder]);
+      const restore = captureRestore(
+        [messageRef.folder],
+        [messageRef.localId],
+      );
       inboxService.removeMessage(messageRef.localId, { quiet: true });
       const result = await messageService.deleteMessage(
         messageRef.accountId,
@@ -2255,7 +2270,10 @@ export function InboxProvider({
       if (!resolved.ok) {
         return { success: false, error: resolved.error };
       }
-      const restore = captureRestore([messageRef.folder]);
+      const restore = captureRestore(
+        [messageRef.folder],
+        [messageRef.localId],
+      );
       inboxService.removeMessage(messageRef.localId, { quiet: true });
       // The single-move endpoint takes literal paths only; destination unions
       // go through the batch endpoint (same semantics, one message).
@@ -2310,7 +2328,10 @@ export function InboxProvider({
         ? resolveReplySourceRef(replySource)
         : resolveMessageRef(messageId);
       if (!messageRef) return reportIdentityConflict();
-      const restore = captureRestore([messageRef.folder]);
+      const restore = captureRestore(
+        [messageRef.folder],
+        [messageRef.localId],
+      );
       inboxService.removeMessage(messageRef.localId, { quiet: true });
       const result = await messageService.archiveMessage(
         messageRef.accountId,
@@ -2605,7 +2626,10 @@ export function InboxProvider({
       let firstWarning: string | undefined = undefined;
       const allFailed: (string | number)[] = [...unmatchedIds];
       const removedLocalIds = new Set<string>();
-      const restore = captureRestore(groups.map((group) => group.folder));
+      const restore = captureRestore(
+        groups.map((group) => group.folder),
+        groups.flatMap((group) => group.refs.map((ref) => ref.localId)),
+      );
       // Rows leave the list now unless the caller shows them working first;
       // each confirmed row is removed again below, a refusal rereads the list.
       if (!deferRemoval)
@@ -2772,7 +2796,10 @@ export function InboxProvider({
       const accountErrors: { accountId: string | number; error: string }[] = [];
       const createdFolders: { path: string; folderId?: number | null }[] = [];
       const removedLocalIds = new Set<string>();
-      const restore = captureRestore(groups.map((group) => group.folder));
+      const restore = captureRestore(
+        groups.map((group) => group.folder),
+        groups.flatMap((group) => group.refs.map((ref) => ref.localId)),
+      );
       // Rows leave the list now, as batchDeleteInMessages does.
       if (!deferRemoval)
         for (const group of groups)
@@ -3197,6 +3224,65 @@ export function InboxProvider({
     [connectionState],
   );
 
+  // ============== What a list without rows means ==============
+  // It is loading only while a request for it runs or the next try is planned.
+  const isAnswered = inboxService.getLastSyncedAt() !== null;
+  const isBusy = inboxService.isLoading || (isRefreshing && !isAnswered);
+  // The folders can fail too. That matters to the list only without an answer.
+  const error = isBusy
+    ? null
+    : (inboxService.getLoadError() ?? (isAnswered ? null : initError));
+  // A mailbox that cannot sign in will not give an answer.
+  const cannotSignIn =
+    !isAnswered &&
+    folderService.getFolderByPath(inboxService.currentFolder)?.healthState ===
+      "auth_error";
+  const emptyListMeans = ((): EmptyListMeaning => {
+    if (isBusy) return "loading";
+    if (error || cannotSignIn) return "failed";
+    return isAnswered ? "empty" : "loading";
+  })();
+
+  // The server has not read the folder yet and is fetching it: ask again, less
+  // and less often. The service ends this with an error after a few answers.
+  const unreadAnswers = inboxService.getUnreadAnswers();
+  const asksAgain =
+    unreadAnswers > 0 && !inboxService.getLoadError() && !cannotSignIn;
+  useEffect(() => {
+    if (!asksAgain) return;
+    const askAgain = () => {
+      if (document.hidden) {
+        timer = setTimeout(askAgain, ASK_AGAIN_MAX_MS);
+        return;
+      }
+      void loadMessages({ ...inboxService.openListOptions(), silent: true });
+    };
+    let timer = setTimeout(
+      askAgain,
+      Math.min(ASK_AGAIN_MS * 2 ** (unreadAnswers - 1), ASK_AGAIN_MAX_MS),
+    );
+    return () => clearTimeout(timer);
+  }, [asksAgain, inboxService, loadMessages, unreadAnswers]);
+
+  const retryInit = useCallback(() => {
+    initializedAccountRef.current = null;
+    setInitError(null);
+    setRetryCount((c) => c + 1);
+    // The error is often the list's own, and the folder retry above never reloads it: without this,
+    // "Try again" only hid the message and left the list empty. A folder the server has not read
+    // has to be fetched first.
+    void refreshMessages({
+      syncAllAccounts: inboxService.getUnreadAnswers() > 0,
+    });
+  }, [inboxService, refreshMessages]);
+
+  // Back online: what failed gets one more try without a click.
+  useEffect(() => {
+    if (!error) return;
+    window.addEventListener("online", retryInit);
+    return () => window.removeEventListener("online", retryInit);
+  }, [error, retryInit]);
+
   // ============== Context Value ==============
   // useSyncExternalStore subscriptions above trigger re-renders when service
   // state changes, which causes this useMemo to re-evaluate with fresh
@@ -3217,6 +3303,7 @@ export function InboxProvider({
       groupedMessages: inboxService.groupedMessages,
       threadGroups: inboxService.threadGroups,
       isLoading: inboxService.isLoading,
+      emptyListMeans,
       isRefreshing,
       isLoadingMore: inboxService.isLoadingMore,
       hasMore: inboxService.hasMore,
@@ -3289,16 +3376,9 @@ export function InboxProvider({
       getRecentSearches,
 
       // Error state
-      error: initError,
+      error,
       clearError: () => setInitError(null),
-      retryInit: () => {
-        initializedAccountRef.current = null;
-        setInitError(null);
-        setRetryCount((c) => c + 1);
-        // The error is often the list's own, and the folder retry above never reloads it: without this,
-        // "Try again" only hid the message and left the list empty.
-        void refreshMessages();
-      },
+      retryInit,
 
       // Connection health
       connectionHealth: connectionState.healthStates,
@@ -3309,12 +3389,13 @@ export function InboxProvider({
       threading,
       prefetchService,
       selectedAccountId,
-      initError,
+      error,
       isDetailFetching,
       detailBodyPending,
       detailBodyError,
       retryMessageDetail,
       isRefreshing,
+      emptyListMeans,
       // useSyncExternalStore versions trigger memo recompute when
       // service state changes.
       inboxVersion,
@@ -3396,6 +3477,7 @@ export function useInboxState() {
     threadGroups,
     groupedMessages,
     isLoading,
+    emptyListMeans,
     isRefreshing,
     isLoadingMore,
     hasMore,
@@ -3417,6 +3499,7 @@ export function useInboxState() {
     threadGroups,
     groupedMessages,
     isLoading,
+    emptyListMeans,
     isRefreshing,
     isLoadingMore,
     hasMore,

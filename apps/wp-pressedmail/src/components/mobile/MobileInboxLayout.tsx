@@ -58,6 +58,7 @@ export function MobileInboxLayout({ accounts }: MobileInboxLayoutProps) {
     messages: filteredMessages,
     selectedMessage,
     isLoading,
+    emptyListMeans,
     isRefreshing,
     hasMore,
     isLoadingMore,
@@ -391,7 +392,7 @@ export function MobileInboxLayout({ accounts }: MobileInboxLayoutProps) {
                 className="p-4 text-center text-sm text-muted-foreground">
                 {__("Searching this folder...", "pressedmail")}
               </p>
-            ) : isLoading && displayMessages.length === 0 ? (
+            ) : displayMessages.length === 0 && emptyListMeans === "loading" ? (
               <MailListSkeleton count={10} />
             ) : (
               <>

@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@kit/ui/plugin";
+import type { EmptyListMeaning } from "@/context/InboxContext";
 import { cn } from "@/lib/utils";
 import { useWhitelabelTheme } from "@/layouts/shared/hooks/useWhitelabelTheme";
 import { LogoFullLaunchSvg } from "@/components/Icons/brand-logos";
@@ -400,6 +401,8 @@ export interface PaginationFooterProps {
   serverTotalItems?: number;
   hasMore?: boolean;
   unreadCount?: number;
+  /** What no messages means: only "empty" may say so. */
+  emptyListMeans?: EmptyListMeaning;
   className?: string;
 }
 
@@ -410,6 +413,7 @@ export function PaginationFooter({
   onPageChange,
   serverTotalItems,
   hasMore,
+  emptyListMeans = "empty",
   className,
 }: PaginationFooterProps) {
   const effectiveTotal =
@@ -429,7 +433,11 @@ export function PaginationFooter({
   const endIdx = Math.min(currentPage * pageSize, effectiveTotal);
   const statusText =
     effectiveTotal === 0
-      ? __("No messages", "pressedmail")
+      ? {
+          empty: __("No messages", "pressedmail"),
+          loading: __("Loading messages...", "pressedmail"),
+          failed: "",
+        }[emptyListMeans]
       : `${sprintf(
           __("Showing %1$d-%2$d of %3$d", "pressedmail"),
           startIdx,

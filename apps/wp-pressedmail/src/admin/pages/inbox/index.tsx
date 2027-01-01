@@ -5,10 +5,14 @@ import { useAppContext } from "@/context/AppProvider";
 import { InboxPaneRestoring } from "@/context/composer/PaneComposeContext";
 import Wizard from "@/context/SetupWizardWidget";
 import { useInboxSurfaceBoot } from "@/hooks/useInboxSurfaceBoot";
+import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useVisibleBodyPrefetch } from "@/hooks/useVisibleBodyPrefetch";
 import { AlertCircle, Loader2 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle, Button } from "@kit/ui/plugin";
+
+/** How long the inbox and the wizard wait for the person's settings. */
+const SETTINGS_WAIT_MS = 3_000;
 
 export default function MailPage() {
   const {
@@ -21,8 +25,31 @@ export default function MailPage() {
     reloadAccounts,
   } = useAppContext();
 
+  // Grouping, order and page size come with the person's settings. A list asked
+  // for before them is another list: it was thrown away when they came, and the
+  // page the person had jumped to with it. If they do not come, the defaults do,
+  // and a list that then turns out to be another one is asked for again.
+  const settings = useUserPreferences();
+  const [hasWaited, setHasWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setHasWaited(true), SETTINGS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const settingsKnown = settings.loaded || !settings.loading || hasWaited;
+  const isWaiting = isLoading || !settingsKnown;
+
+  // The spinner and the full-page error are for the first load of the account list. Adding, saving or
+  // removing an account loads again, and swapping the page for a spinner then threw away the open
+  // wizard and everything typed into it. Once the inbox or the wizard has been shown, it stays.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!isWaiting && !error) setShown(true);
+  }, [isWaiting, error]);
+
   // Single boot point for the admin inbox. Do NOT also call in ThemedMailLayout.
-  const { accountImportState, isRestoringPane } = useInboxSurfaceBoot();
+  const { accountImportState, isRestoringPane } = useInboxSurfaceBoot({
+    enabled: settingsKnown || shown,
+  });
 
   // Warm the bodies of whatever page is on screen, so opening a message does
   // not wait on IMAP. Boot warms the first few once; this keeps up with paging
@@ -31,16 +58,8 @@ export default function MailPage() {
 
   const showWizard = !hasCompletedSetup || isAddAccount;
 
-  // The spinner and the full-page error are for the first load of the account list. Adding, saving or
-  // removing an account loads again, and swapping the page for a spinner then threw away the open
-  // wizard and everything typed into it. Once the inbox or the wizard has been shown, it stays.
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!isLoading && !error) setShown(true);
-  }, [isLoading, error]);
-
   // Show loading state
-  if (isLoading && !shown) {
+  if (isWaiting && !shown) {
     return (
       // The boot marker exists so a test can tell a loaded screen from a
       // mounted one. `#pressedmail-plugin` is visible throughout this branch,

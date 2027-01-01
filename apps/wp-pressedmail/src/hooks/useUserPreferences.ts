@@ -742,7 +742,10 @@ async function loadPreferences(quiet: boolean): Promise<void> {
       const data = await response.json();
       if (data.status === "success" && data.preferences) {
         lastLoadedAt = Date.now();
-        syncServerClock(data.serverTime);
+        // An answer printed with the page is as old as the page by now.
+        syncServerClock(
+          Number(data.serverTime) + Number(response.headers.get("Age")),
+        );
         setState((prev) => ({
           ...prev,
           preferences:
@@ -793,6 +796,82 @@ function revalidatePreferences(): Promise<void> {
   return loadPreferences(true);
 }
 
+/** A save, and its answer if it left ahead of its turn with the page. */
+interface QueuedWrite {
+  updates: Partial<UserPreferences>;
+  left?: Promise<Response>;
+}
+const unsentWrites = new Set<QueuedWrite>();
+let writesInFlight = 0;
+let lastWrite: Promise<unknown> = Promise.resolve();
+
+function sendPreferences(
+  updates: Partial<UserPreferences>,
+  keepalive = false,
+): Promise<Response> {
+  return apiFetch(
+    `${getApiUrl()}${getRuntimeRestNamespace()}/user/preferences`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(updates),
+      ...(keepalive ? { keepalive: true } : {}),
+    },
+  );
+}
+
+/**
+ * Send one save at a time. The server reads every preference, changes some and
+ * writes them all back, so of two saves that overlap the slower one wins: "off"
+ * then "on" could end as off, with the screen showing on.
+ */
+function postPreferences(updates: Partial<UserPreferences>): Promise<Response> {
+  const write: QueuedWrite = { updates };
+  const send = () => {
+    unsentWrites.delete(write);
+    return (
+      write.left?.then((response) => response.clone()) ??
+      sendPreferences(updates)
+    );
+  };
+  if (writesInFlight > 0) unsentWrites.add(write);
+  const response = writesInFlight > 0 ? lastWrite.then(send) : send();
+  writesInFlight++;
+  lastWrite = response
+    .catch(() => undefined)
+    .then(() => {
+      writesInFlight--;
+    });
+  return response;
+}
+
+/**
+ * Saves still in line when the page goes away leave together, newest last. The
+ * server takes them after the one it is busy with. The page may come back, so
+ * each of them gets this answer when its turn comes, and is not sent again.
+ */
+function sendUnsentWrites(): void {
+  if (unsentWrites.size === 0) return;
+  const writes = [...unsentWrites];
+  unsentWrites.clear();
+  const left = sendPreferences(
+    Object.assign({}, ...writes.map((write) => write.updates)),
+    true,
+  );
+  left.catch(() => undefined);
+  for (const write of writes) write.left = left;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", sendUnsentWrites);
+  // A phone that switches apps may never say more than this.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") sendUnsentWrites();
+  });
+}
+
 async function updatePreference<K extends keyof UserPreferences>(
   key: K,
   value: UserPreferences[K],
@@ -808,16 +887,7 @@ async function updatePreference<K extends keyof UserPreferences>(
   }));
   trackRelayedWrites([key], 1);
   try {
-    const response = await apiFetch(
-      `${getApiUrl()}${getRuntimeRestNamespace()}/user/preferences`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ [key]: value }),
-      },
-    );
+    const response = await postPreferences({ [key]: value });
     const data = await response.json();
     if (data.status === "success" && data.preferences) {
       syncServerClock(data.serverTime);
@@ -893,16 +963,7 @@ async function updatePreferences(
   }));
   trackRelayedWrites(Object.keys(updates), 1);
   try {
-    const response = await apiFetch(
-      `${getApiUrl()}${getRuntimeRestNamespace()}/user/preferences`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(updates),
-      },
-    );
+    const response = await postPreferences(updates);
     const data = await response.json();
     if (data.status === "success" && data.preferences) {
       syncServerClock(data.serverTime);

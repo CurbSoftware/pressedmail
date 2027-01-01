@@ -31,7 +31,11 @@ import {
 
 import { __, sprintf } from "@wordpress/i18n";
 
-import { getRuntimeWpNonce, normalizeRestUrl } from "@/lib/runtime-config";
+import {
+  getPluginRestBase,
+  getRuntimeWpNonce,
+  normalizeRestUrl,
+} from "@/lib/runtime-config";
 import { refreshRestNonce } from "@/lib/nonce";
 import {
   credentialsRequiredFallbackMessage,
@@ -53,6 +57,63 @@ export type { CredentialsRequiredDetail } from "@/lib/credentials-required-event
  * an origin at 100 s, so 60 s still returns the plugin's own error first.
  */
 export const REQUEST_TIMEOUT_MS = 60_000;
+
+/**
+ * How long after this script starts a prepared answer may still be used. The
+ * app asks its opening reads as it mounts; the time is for slow devices that
+ * mount late. It is well under REQUEST_TIMEOUT_MS, so a prepared answer is
+ * never older than one a busy server could have sent.
+ */
+const PREPARED_WINDOW_MS = 15_000;
+// Not the wall clock, which can be set back while the page is open.
+const preparedUntil = performance.now() + PREPARED_WINDOW_MS;
+
+/** Seconds since the page, and the answers printed in it, came in. */
+function pageAge(): number {
+  const [page] = performance.getEntriesByType?.("navigation") ?? [];
+  const now = performance.now();
+  // No end yet: the page is still coming in.
+  const arrived = (page as PerformanceNavigationTiming)?.responseEnd || now;
+  return Math.max(0, (now - arrived) / 1000);
+}
+
+/**
+ * The POSTs the app sends by itself at every opening: the sync steps and the
+ * status checks. Any other write makes the prepared answers old the moment it
+ * is sent, these only once they are done: dropping the answers earlier would
+ * send every opening read after all.
+ */
+const OPENING_WRITES =
+  /\/(?:sync\/(?:bootstrap|advance|process-queue)|status)$/;
+
+function dropPrepared(): void {
+  if (window.pressedmailPrepared) window.pressedmailPrepared = undefined;
+}
+
+/**
+ * The answer PHP printed with the page for this read (get_prepared_answers() in
+ * Assets/Admin.php), or null to ask the server. Each is good for one read: who
+ * asks again wants to know what changed. A URL with parameters matches none.
+ */
+function takePrepared(url: string, init: RequestInit): Response | null {
+  const answers = window.pressedmailPrepared;
+  if (!answers) return null;
+  // The email storage setting can change in another tab, preferences with it.
+  if (performance.now() > preparedUntil || captureEmailCacheRevision() !== 0) {
+    dropPrepared();
+    return null;
+  }
+  const base = getPluginRestBase();
+  const route = url.startsWith(base) ? url.slice(base.length) : "";
+  const answer = answers[route];
+  if (answer === undefined || init.signal?.aborted) return null;
+  delete answers[route];
+  return new Response(JSON.stringify(answer), {
+    // The standard header for an answer that waited: what it says about the
+    // time of day is this much behind.
+    headers: { "Content-Type": "application/json", Age: String(pageAge()) },
+  });
+}
 
 /** WP REST error code returned when the nonce is stale/expired. */
 const INVALID_NONCE_CODE = "rest_cookie_invalid_nonce";
@@ -709,15 +770,21 @@ export async function apiFetch(
   const principal = captureRequestPrincipal();
   assertCurrentPrincipal(principal);
   const url = normalizeRestUrl(coerceUrl(input));
+  const method = (init.method ?? "GET").toUpperCase();
+  const reads = ["GET", "HEAD"].includes(method);
   const cacheRevision =
-    !["GET", "HEAD"].includes((init.method ?? "GET").toUpperCase()) ||
+    !reads ||
     /\/user\/preferences(?:[/?]|$)|\/performance\/clear-body-cache/.test(url)
       ? null
       : captureEmailCacheRevision();
   const { timeoutMs = REQUEST_TIMEOUT_MS, heal = true } = opts;
 
+  if (!reads && !OPENING_WRITES.test(url)) dropPrepared();
   const response = fenceResponse(
-    await fetchWithFallback(url, withNonce(init), timeoutMs),
+    (method === "GET" ? takePrepared(url, init) : null) ??
+      (await fetchWithFallback(url, withNonce(init), timeoutMs).finally(
+        reads ? undefined : dropPrepared,
+      )),
     principal,
     cacheRevision,
   );

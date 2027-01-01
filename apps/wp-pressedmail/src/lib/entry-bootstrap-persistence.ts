@@ -25,7 +25,7 @@ export function markEntryBootstrapComplete(key: string): void {
   }
   try {
     const data = readAll();
-    data[key] = true;
+    data[key] = Date.now();
     setPrincipalStorageItem("session", STORAGE_KEY, JSON.stringify(data));
   } catch {
     // sessionStorage may be full or unavailable.
@@ -45,22 +45,18 @@ export function clearAllEntryBootstrap(): void {
   }
 }
 
-/** Whether the given account-set has completed its entry bootstrap this session. */
-export function hasCompletedEntryBootstrap(key: string): boolean {
-  if (!key) {
-    return false;
-  }
-  try {
-    return readAll()[key] === true;
-  } catch {
-    return false;
-  }
+/**
+ * When the given account-set completed its entry bootstrap this session, 0 if it
+ * has not. Versions up to 1.14.3 Beta 1 stored `true`, which counts as long ago.
+ */
+export function entryBootstrapCompletedAt(key: string): number {
+  return Number(readAll()[key] ?? 0);
 }
 
-function readAll(): Record<string, boolean> {
+function readAll(): Record<string, number | true> {
   try {
     const raw = getPrincipalStorageItem("session", STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    return raw ? (JSON.parse(raw) as Record<string, number | true>) : {};
   } catch {
     return {};
   }

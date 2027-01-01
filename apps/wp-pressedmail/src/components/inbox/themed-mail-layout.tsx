@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { ListStatus } from "@/components/inbox/InboxEmptyState";
 import { MailComp } from "@/components/inbox/mail";
 import { useTheme } from "@/components/themes";
 import { useLayout } from "@/components/layouts";
@@ -142,6 +143,7 @@ export function ThemedMailLayout({
         data-layout={currentLayout}
         data-theme-variant="phone">
         <OpenFolderFromUrl phone />
+        <ListStatus />
         <MobileInboxScreen />
       </div>
     );
@@ -161,6 +163,7 @@ export function ThemedMailLayout({
         data-layout={currentLayout}
         data-theme-variant="mobile">
         <OpenFolderFromUrl />
+        <ListStatus />
         <MobileInboxLayout accounts={mailProps.accounts} />
       </div>
     );
@@ -177,6 +180,7 @@ export function ThemedMailLayout({
       data-theme={currentTheme}
       data-layout={currentLayout}>
       <OpenFolderFromUrl />
+      <ListStatus />
       <MailComp
         {...mailProps}
         defaultLayout={layoutConfig.defaultPanelSizes}

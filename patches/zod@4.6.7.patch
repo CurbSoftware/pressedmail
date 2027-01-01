@@ -1,0 +1,75 @@
+diff --git a/src/v4/classic/schemas.ts b/src/v4/classic/schemas.ts
+index 34aca446ff37cf45c8527a68f7b49b28452e46bb..d141da6fd30aa84dd8d2d8d3b86022f8b71fe1b9 100644
+--- a/src/v4/classic/schemas.ts
++++ b/src/v4/classic/schemas.ts
+@@ -1675,7 +1675,7 @@ export const ZodObject: core.$constructor<ZodObject> = /*@__PURE__*/ core.$const
+   "ZodObject",
+   (inst, def) => {
+     _ensureDefaultMemoizer();
+-    core.$ZodObjectJIT.init(inst, def);
++    core.$ZodObject.init(inst, def);
+     ZodType.init(inst, def);
+     inst._zod.processJSONSchema = (ctx, json, params) => processors.objectProcessor(inst, ctx, json, params);
+ 
+diff --git a/v4/classic/external.js b/v4/classic/external.js
+index 435be167fc6c2c2276f9c0236526b22b2eed3f05..af256c99086a5633acb0879dfcc48e430138683c 100644
+--- a/v4/classic/external.js
++++ b/v4/classic/external.js
+@@ -10,7 +10,6 @@ export { fromJSONSchema } from "./from-json-schema.js";
+ export { deepPartial } from "./deep-partial.js";
+ // Types and values both, from one module — re-exporting the types from core would collide.
+ export { input, output } from "./in-out.js";
+-export * as locales from "../locales/index.js";
+ // iso must be exported from top-level https://github.com/colinhacks/zod/issues/4491
+ export { ZodISODateTime, ZodISODate, ZodISOTime, ZodISODuration } from "./iso.js";
+ export * as iso from "./iso.js";
+diff --git a/v4/classic/schemas.cjs b/v4/classic/schemas.cjs
+index d624a212b95515c07054dcdc5604e1db4d531396..c6ec4f9b6c7a691dd604a570007587f1ceff0041 100644
+--- a/v4/classic/schemas.cjs
++++ b/v4/classic/schemas.cjs
+@@ -973,7 +973,7 @@ function keyof(schema) {
+ }
+ exports.ZodObject = core.$constructor("ZodObject", (inst, def) => {
+     _ensureDefaultMemoizer();
+-    core.$ZodObjectJIT.init(inst, def);
++    core.$ZodObject.init(inst, def);
+     exports.ZodType.init(inst, def);
+     inst._zod.processJSONSchema = (ctx, json, params) => processors.objectProcessor(inst, ctx, json, params);
+     index_js_1.util.installLazyProp(inst, "shape", (self) => self._zod.def.shape, false);
+diff --git a/v4/classic/schemas.js b/v4/classic/schemas.js
+index db63ba8bac6cbf286de1d43c9d14c31724f742dd..62c3126e018772b42a043cd8c34a39c7536becdd 100644
+--- a/v4/classic/schemas.js
++++ b/v4/classic/schemas.js
+@@ -848,7 +848,7 @@ export function keyof(schema) {
+ }
+ export const ZodObject = /*@__PURE__*/ core.$constructor("ZodObject", (inst, def) => {
+     _ensureDefaultMemoizer();
+-    core.$ZodObjectJIT.init(inst, def);
++    core.$ZodObject.init(inst, def);
+     ZodType.init(inst, def);
+     inst._zod.processJSONSchema = (ctx, json, params) => processors.objectProcessor(inst, ctx, json, params);
+     util.installLazyProp(inst, "shape", (self) => self._zod.def.shape, false);
+diff --git a/v4/core/index.js b/v4/core/index.js
+index f5bc49efd057a69b43ee57658cf1ad2a53d457ac..110a254fbca654cb3919ddb1260a733d8c97735c 100644
+--- a/v4/core/index.js
++++ b/v4/core/index.js
+@@ -8,7 +8,6 @@ export * from "./versions.js";
+ export * as util from "./util.js";
+ export { toZod } from "./util.js";
+ export * as regexes from "./regexes.js";
+-export * as locales from "../locales/index.js";
+ export * from "./registries.js";
+ export * from "./doc.js";
+ export * from "./compile.js";
+diff --git a/v4/mini/external.js b/v4/mini/external.js
+index 9a3f8ea998f2aeb539a3aabbe0bc90352f939641..5161b5b889bd4b7029dd54dad69b1cc0aa5992dc 100644
+--- a/v4/mini/external.js
++++ b/v4/mini/external.js
+@@ -6,7 +6,6 @@ export { deepPartial } from "./deep-partial.js";
+ export { input, output } from "./in-out.js";
+ export { globalRegistry, registry, config, memoizer, $output, $input, $brand, clone, regexes, treeifyError, prettifyError, formatError, flattenError, TimePrecision, util, NEVER, INVALID, toZod, compile, withParser, ZodCompileAsyncError, ZodCompileUnsupportedError, getDiscriminatedOption, } from "../core/index.js";
+ export { toJSONSchema } from "../core/json-schema-processors.js";
+-export * as locales from "../locales/index.js";
+ /** A special constant with type `never` */
+ // export const NEVER = {} as never;
+ // iso

@@ -595,6 +595,12 @@ function mergeConsolidatedFolders(
         ...existing,
         count: existing.count + count,
         unseen: (existing.unseen ?? 0) + unseen,
+        // The folder cannot be read only when no mailbox in it can sign in. The
+        // broken one among others is named above the list.
+        healthState:
+          existing.healthState === "auth_error"
+            ? folder.healthState
+            : existing.healthState,
         // A sum is only a total when every account's part of it is.
         counts_known:
           existing.counts_known === true && folder.counts_known === true,

@@ -317,6 +317,11 @@ declare global {
     pressedmailPlugin?: PressedMailPluginGlobal;
     pressedmail?: PressedMailFrontendGlobal;
     /**
+     * REST answers PHP printed with the page, by route (`user/preferences`).
+     * `apiFetch` takes each one once; nothing else reads them.
+     */
+    pressedmailPrepared?: Record<string, unknown>;
+    /**
      * Companion bundles push their registrations here
      * (`registerPressedMailCompanion()` in the SDK). PressedMail drains it and
      * replaces `push`, so what arrives later registers at once.

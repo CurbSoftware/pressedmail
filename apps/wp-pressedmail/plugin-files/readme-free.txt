@@ -3,7 +3,7 @@ Contributors: curbsoftwareinc
 Tags: email, email client, imap, smtp, webmail
 Requires at least: 6.6
 Tested up to: 7.2
-Stable tag: 1.14.2
+Stable tag: 1.14.3
 Requires PHP: 8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -131,8 +131,8 @@ The site email delivery log is off by default. Choose 30, 60 or 90 days to recor
 == Development ==
 
 * [Source repository](https://github.com/CurbSoftware/pressedmail)
-* [Source for version 1.14.2](https://github.com/CurbSoftware/pressedmail/tree/v1.14.2)
-* [Build instructions for version 1.14.2](https://github.com/CurbSoftware/pressedmail/blob/v1.14.2/BUILD.md)
+* [Source for version 1.14.3](https://github.com/CurbSoftware/pressedmail/tree/v1.14.3)
+* [Build instructions for version 1.14.3](https://github.com/CurbSoftware/pressedmail/blob/v1.14.3/BUILD.md)
 
 Use Node.js 22.13 or later and `corepack enable` for the pinned pnpm, then run `pnpm install --frozen-lockfile && pnpm build`. Output goes to `assets/admin/dist/`; Pro source is excluded.
 
@@ -142,24 +142,21 @@ React, ReactDOM and the JSX runtime come from WordPress. Libraries: Plate.js, Sl
 
 The build writes `assets/admin/dist/THIRD-PARTY-NOTICES.txt`, listing every bundled package with version, licence and notice. OpenDyslexic ships under the SIL Open Font License 1.1, in `assets/fonts/OFL.txt`.
 
-Provenance of adapted files: https://github.com/CurbSoftware/pressedmail/blob/v1.14.2/apps/wp-pressedmail/THIRD-PARTY-PROVENANCE.md
+Provenance of adapted files: https://github.com/CurbSoftware/pressedmail/blob/v1.14.3/apps/wp-pressedmail/THIRD-PARTY-PROVENANCE.md
 
 == Changelog ==
 
 Older releases: https://pressedmail.com/changelog
 
+= 1.14.3 =
+* Opens lighter on small servers.
+* The inbox no longer empties while it opens.
+* "No messages" shows only in empty folders.
+* Settings from two tabs no longer undo each other.
+* Smart quotes and euro signs show up.
+* 100 per page shows all 100.
+
 = 1.14.2 =
-* Fixed image and PDF previews.
-* Clearer connection errors.
+* Fixed file previews.
 * Starred and Important open on phones.
 * Notices no longer cut off the app.
-
-= 1.14.1 =
-* Folder display fixes.
-
-= 1.14.0 =
-* Fixed Mark as unread in rules.
-* Fixed a false first-sync error.
-* Moved mail stays put on refresh.
-* Queued rules recover lost timers.
-* Moves wait for a busy mailbox.

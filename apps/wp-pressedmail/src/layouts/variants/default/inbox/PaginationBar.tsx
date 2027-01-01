@@ -9,6 +9,7 @@
  * @since 3.0.0
  */
 
+import type { EmptyListMeaning } from "@/context/InboxContext";
 import { PaginationFooter } from "@/layouts/shared/components/footer-system";
 
 export interface PaginationBarProps {
@@ -26,6 +27,8 @@ export interface PaginationBarProps {
   hasMore?: boolean;
   /** Optional unread count to show in the status text */
   unreadCount?: number;
+  /** What no messages means: only "empty" may say so. */
+  emptyListMeans?: EmptyListMeaning;
   className?: string;
 }
 
@@ -37,6 +40,7 @@ export function PaginationBar({
   serverTotalItems,
   hasMore,
   unreadCount,
+  emptyListMeans,
   className,
 }: PaginationBarProps) {
   return (
@@ -48,6 +52,7 @@ export function PaginationBar({
       serverTotalItems={serverTotalItems}
       hasMore={hasMore}
       unreadCount={unreadCount}
+      emptyListMeans={emptyListMeans}
       className={className}
     />
   );

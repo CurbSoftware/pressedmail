@@ -16,7 +16,7 @@ import {
   markFirstSyncComplete,
 } from "@/lib/first-sync-persistence";
 import {
-  hasCompletedEntryBootstrap,
+  entryBootstrapCompletedAt,
   markEntryBootstrapComplete,
 } from "@/lib/entry-bootstrap-persistence";
 import {
@@ -70,15 +70,6 @@ import {
 const DEFAULT_BOOT_LIMIT = 50;
 const DEFAULT_BOOT_TIMEOUT_MS = 30_000;
 const DEFAULT_SYNC_INTERVAL_MINUTES = 5;
-// While the boot folder's first mirror page is cold (empty + served_partial),
-// re-poll with exponential backoff until it becomes serviceable or the boot
-// timeout hits. The cadence is deliberately gentle: the message read is an
-// "expensive" rate-limited endpoint (RATE_LIMIT_EXPENSIVE=50/min server-side), so
-// a tight loop would 429-storm. Backoff + a hard poll cap keep boot to a handful
-// of re-checks while the queued background refresh warms the mirror.
-const BOOT_READINESS_POLL_BASE_MS = 1_500;
-const BOOT_READINESS_POLL_MAX_MS = 8_000;
-const BOOT_READINESS_MAX_POLLS = 5;
 
 // Strategic folder-state settling refresh: while the active account still has a
 // folder mirroring, gently re-pull the CHEAP DB folder snapshot so the per-folder
@@ -155,17 +146,12 @@ function combinedLoadOptions(ctx: {
   };
 }
 
-const delay = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 /**
  * Whether the just-loaded folder set indicates a permanently auth-blocked
  * account (bad/expired credentials, broken config). The backend projects that
  * account-level state onto every folder as `healthState: "auth_error"`. Such an
  * account can never "finish syncing" without re-authenticating, so the boot must
- * NOT hold the first-sync gate or keep re-firing the warm polls for it.
+ * NOT hold the first-sync gate for it.
  */
 export function foldersIndicateAuthBlocked(
   folders: readonly { healthState?: string }[],
@@ -191,28 +177,9 @@ export function isBootServiceable(opts: {
   return opts.messagesLength > 0 || opts.servedPartial !== true;
 }
 
-/**
- * Whether the cold-mirror boot-readiness re-poll should continue. The re-poll
- * re-triggers the (ungated) server-side foreground warm, so it MUST stop early
- * for an auth-blocked account, otherwise it hammers IMAP with credentials the
- * server already knows are bad.
- */
-export function shouldContinueBootReadinessPoll(opts: {
-  messagesLength: number;
-  servedPartial?: boolean;
-  authBlocked: boolean;
-}): boolean {
-  return (
-    !opts.authBlocked &&
-    opts.messagesLength === 0 &&
-    opts.servedPartial === true
-  );
-}
-
 interface UseInboxSurfaceBootOptions {
   enabled?: boolean;
   initialFolder?: string;
-  limit?: number;
 }
 
 export type AccountImportState =
@@ -331,7 +298,6 @@ function reloadScopeFolders(
 export function useInboxSurfaceBoot({
   enabled = true,
   initialFolder,
-  limit = DEFAULT_BOOT_LIMIT,
 }: UseInboxSurfaceBootOptions = {}) {
   const {
     accounts,
@@ -389,11 +355,21 @@ export function useInboxSurfaceBoot({
     preferences.email_list_grouping ?? "list",
   );
   const sort = preferences.email_list_default_sort ?? "newest";
+  // The page the list itself asks for. With another size the boot and every
+  // sync put 50 rows on a page of 20, and page one was fetched once for each.
+  const isEndless = preferences.email_list_mode === "lazy_loading";
+  const limit = isEndless
+    ? DEFAULT_BOOT_LIMIT
+    : (preferences.email_list_page_size ?? DEFAULT_BOOT_LIMIT);
+  const limitRef = useRef(limit);
+  limitRef.current = limit;
 
   const inboxService = useMemo(() => getInboxService(), []);
   const syncService = useMemo(() => getSyncService(), []);
   const [activeFolder, setActiveFolder] = useState<string>("INBOX");
   const bootKeyRef = useRef<string | null>(null);
+  // What is left to do once the server has read the folder the boot opened.
+  const whenListIsKnownRef = useRef<(() => void) | null>(null);
   const entryBootstrapKeyRef = useRef<string | null>(null);
   const mountedRef = useRef(false);
   const bootFolderLoadedAtRef = useRef(0);
@@ -603,14 +579,20 @@ export function useInboxSurfaceBoot({
       return;
     }
 
-    // Account, folder, grouping, and sort all define the server page. Changing
+    // Account, folder, grouping, sort and mode all define the server page. Changing
     // any one must re-boot even if folders have not loaded again.
-    const bootKey = `${accountContext.accountId}:${initialFolder ?? "persisted"}:${grouping}:${sort}`;
+    const bootKey = `${accountContext.accountId}:${initialFolder ?? "persisted"}:${grouping}:${sort}:${isEndless}`;
     if (bootKeyRef.current === bootKey) {
       return;
     }
 
     bootKeyRef.current = bootKey;
+    whenListIsKnownRef.current = null;
+    // The list asks for page one while the boot still loads the folders. What
+    // lands from here on is the page this boot wants, unless the mailbox was
+    // synced after it: by this boot, or by an earlier opening in this tab.
+    const pageGoodSince = Date.now();
+    let syncedAt = entryBootstrapCompletedAt(entryBootstrapKey);
     const isCurrentBoot = () =>
       mountedRef.current && bootKeyRef.current === bootKey;
 
@@ -649,7 +631,7 @@ export function useInboxSurfaceBoot({
       if (
         !entryBootstrapKey ||
         entryBootstrapKeyRef.current === entryBootstrapKey ||
-        hasCompletedEntryBootstrap(entryBootstrapKey) ||
+        syncedAt > 0 ||
         typeof syncService.bootstrapMailboxes !== "function"
       ) {
         // Already warmed this account-set this session (the watermark survives
@@ -687,6 +669,11 @@ export function useInboxSurfaceBoot({
         invalidateBootstrapCaches(
           resultAccountIds.length > 0 ? resultAccountIds : fallbackAccountIds,
         );
+        // The open list stays for the next opening, which reads it once more.
+        inboxService.cacheSnapshot();
+        if (result.accounts.some((account) => account.foldersWarmed?.length)) {
+          syncedAt = Date.now();
+        }
 
         if (!result.success) {
           setEntrySyncError(
@@ -702,8 +689,7 @@ export function useInboxSurfaceBoot({
         );
       }
       // Note: the entry-sync gate is intentionally NOT dismissed here. It is held
-      // through bootInitialSurface until the first mirror page is serviceable (or
-      // the boot timeout) so the gate never clears onto a cold/blank inbox. The
+      // through bootInitialSurface, so until the first answer for the list. The
       // dismissal happens in boot()'s finally.
     };
 
@@ -712,8 +698,7 @@ export function useInboxSurfaceBoot({
       try {
         // Run the entry bootstrap CONCURRENTLY with the first surface load instead of
         // blocking the surface on it. The surface read serves the DB mirror immediately
-        // and its folder-settle / servedPartial backoff polls fill it as the (now
-        // bounded, ~fast) active-account warm + background sweep complete, so a slow or
+        // and a folder not read yet is asked for again (InboxContext), so a slow or
         // throttled mailbox no longer delays the first message list. runEntryBootstrap
         // persists its own watermark/error; bootInitialSurface drives the serviceable
         // result the gate waits on.
@@ -733,6 +718,11 @@ export function useInboxSurfaceBoot({
         // state instead of making later visits look "ready" while empty.
         if (bootResult.serviceable) {
           completeFirstSync();
+        } else if (isCurrentBoot()) {
+          whenListIsKnownRef.current = () => {
+            void markAllSeen();
+            completeFirstSync();
+          };
         }
       }
     };
@@ -770,7 +760,7 @@ export function useInboxSurfaceBoot({
 
       // A permanently auth-blocked account (bad/expired credentials) can never
       // finish syncing, so the gate must complete on whatever the mirror already
-      // holds and the readiness re-poll must not keep re-firing the warm path.
+      // holds.
       const authBlocked = foldersIndicateAuthBlocked(
         resolvedFolders as readonly { healthState?: string }[],
       );
@@ -792,56 +782,30 @@ export function useInboxSurfaceBoot({
         bootView?.view ?? bootFolder,
       );
 
-      const loadBootPage = (silent: boolean) =>
-        loadMessages({
-          accountId: accountContext.accountId,
-          folder: bootFolder,
-          ...combinedLoadOptions(accountContext),
-          limit,
-          timeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
-          grouping,
-          sort,
-          silent,
-        });
-
-      let result = await loadBootPage(false);
-
-      if (!isCurrentBoot() || !result.success) {
-        return { serviceable: false };
-      }
-
-      // Cold mirror: an empty page flagged served_partial means the server
-      // queued a background refresh. Hold the gate and re-poll (silently, so any
-      // partial list stays visible) until a serviceable page is served or the
-      // boot timeout elapses, the gate must never clear onto a blank inbox. The
-      // re-poll uses exponential backoff and a hard cap so it can't 429-storm the
-      // rate-limited read endpoint; any failure (incl. 429) ends the loop via the
-      // `result.success` guard, dismissing the gate to the inline state.
-      const readinessDeadline = Date.now() + DEFAULT_BOOT_TIMEOUT_MS;
-      let readinessPolls = 0;
-      while (
+      // Without a page: the person may have gone to a later one by now, and the
+      // service keeps that.
+      const result = await loadMessages({
+        accountId: accountContext.accountId,
+        folder: bootFolder,
+        ...combinedLoadOptions(accountContext),
+        limit: limitRef.current,
+        timeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+        grouping,
+        sort,
+        unlessLoadedSince: pageGoodSince,
+      });
+      if (
         isCurrentBoot() &&
-        result.success &&
-        shouldContinueBootReadinessPoll({
-          messagesLength: result.messages.length,
-          servedPartial: result.servedPartial,
-          authBlocked,
-        }) &&
-        readinessPolls < BOOT_READINESS_MAX_POLLS &&
-        Date.now() < readinessDeadline
+        result.fromCache &&
+        (result.lastSyncedAt ?? 0) < syncedAt
       ) {
-        const backoff = Math.min(
-          BOOT_READINESS_POLL_BASE_MS * 2 ** readinessPolls,
-          BOOT_READINESS_POLL_MAX_MS,
-        );
-        await delay(backoff);
-        if (!isCurrentBoot()) {
-          return { serviceable: false };
-        }
-        readinessPolls += 1;
-        result = await loadBootPage(true);
+        // Stored before the mailboxes were synced: show it, and read it again.
+        inbox.cache?.invalidateMessages({
+          accountId: String(accountContext.accountId),
+          folder: bootFolder,
+        });
+        void loadMessages({ ...inboxService.openListOptions(), silent: true });
       }
-
       if (!isCurrentBoot() || !result.success) {
         return { serviceable: false };
       }
@@ -899,10 +863,10 @@ export function useInboxSurfaceBoot({
     entryBootstrapKey,
     initialFolder,
     inbox.cache,
-    limit,
     loadMessages,
     grouping,
     sort,
+    isEndless,
     loadConsolidatedFolders,
     loadFolders,
     markAllSeen,
@@ -911,6 +875,16 @@ export function useInboxSurfaceBoot({
     setNumberOfMessages,
     syncService,
   ]);
+
+  const isListKnown =
+    inbox.messages?.length > 0 || inbox.emptyListMeans === "empty";
+  // After every render: the list can be known before the boot hears of it, when a
+  // layout joined its request.
+  useEffect(() => {
+    if (!isListKnown) return;
+    whenListIsKnownRef.current?.();
+    whenListIsKnownRef.current = null;
+  });
 
   const syncNow = useCallback(
     async (options?: { fromTab?: boolean }) => {
@@ -1354,6 +1328,7 @@ export function useInboxSurfaceBoot({
       );
     };
     const schedule = () => {
+      inboxService.noteSyncProgress();
       if (timer !== null) return;
       const wait = Math.max(
         TAB_REFRESH_DEBOUNCE_MS,
@@ -1455,7 +1430,7 @@ export function useInboxSurfaceBoot({
     Boolean(accountContext) &&
     entryBootstrapKey.length > 0 &&
     entryBootstrapKeyRef.current !== entryBootstrapKey &&
-    !hasCompletedEntryBootstrap(entryBootstrapKey) &&
+    entryBootstrapCompletedAt(entryBootstrapKey) === 0 &&
     typeof syncService.bootstrapMailboxes === "function";
   const accountImportState: AccountImportState = useMemo(() => {
     if (!accountContext) {

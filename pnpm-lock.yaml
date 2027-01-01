@@ -242,8 +242,8 @@ catalogs:
       specifier: 4.110.0
       version: 4.110.0
     zod:
-      specifier: 4.3.6
-      version: 4.3.6
+      specifier: 4.6.7
+      version: 4.6.7
 overrides:
   '@types/react': 19.2.14
   '@types/react-dom': 19.2.3
@@ -255,7 +255,7 @@ packageExtensionsChecksum: sha256-6HWoSaFsGJy3iPnqtfclkrqfmAo7vnHbY4ulU8b+A5M=
 patchedDependencies:
   '@platejs/core@53.0.7': bb7155f8b84d9de4b98b0c718b1f403e01fa60908bd7e6fd0b1e6c20ca584c62
   lodash@4.18.1: 0345ef24d306d70c85a3fd956717ac0714bc3be89d3d65ec3eb2778dd46161b3
-  zod@4.3.6: 5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef
+  zod@4.6.7: 70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668
 importers:
   .:
     devDependencies:
@@ -266,7 +266,7 @@ importers:
     dependencies:
       '@ai-sdk/react':
         specifier: ^3.0.200
-        version: 3.0.232(react@19.2.4)(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+        version: 3.0.232(react@19.2.4)(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@ariakit/react':
         specifier: ^0.4.21
         version: 0.4.21(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -308,7 +308,7 @@ importers:
         version: 5.26.0
       ai:
         specifier: ^6.0.0
-        version: 6.0.230(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+        version: 6.0.230(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -365,7 +365,7 @@ importers:
         version: 2.1.2(react@19.2.4)
       zod:
         specifier: 'catalog:'
-        version: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
+        version: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
     devDependencies:
       '@babel/parser':
         specifier: ^7.25.0
@@ -449,7 +449,7 @@ importers:
         version: 1.2.0(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@hookform/resolvers':
         specifier: ^5.2.2
-        version: 5.2.2(react-hook-form@7.71.2(react@19.2.4))(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+        version: 5.2.2(react-hook-form@7.71.2(react@19.2.4))(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@kit/shared':
         specifier: workspace:*
         version: link:../shared
@@ -570,7 +570,7 @@ importers:
         version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@25.3.1)(jiti@2.6.1)(jsdom@27.4.0(@noble/hashes@1.8.0)(supports-color@10.2.2))(lightningcss@1.31.1)(msw@2.12.10(@types/node@25.3.1)(typescript@5.9.3))(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
       zod:
         specifier: 'catalog:'
-        version: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
+        version: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
   packages/plate:
     dependencies:
       '@platejs/ai':
@@ -16265,15 +16265,15 @@ packages:
   zod@3.25.76:
     resolution:
       integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==
-  zod@4.3.6:
-    resolution:
-      integrity: sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg==
   zod@4.5.4:
     resolution:
       integrity: sha512-sC95tT5iHHH9gtpj6A81kh+NEaRAUFN+qlUPDUbRfOMvNf5QCBqsb3WgvnpVtK5Y+4UfA6KqufotuTvMGiTlsA==
   zod@4.6.5:
     resolution:
       integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==
+  zod@4.6.7:
+    resolution:
+      integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==
   zustand-x@6.2.1:
     resolution:
       integrity: sha512-y3nQMQNx3BORY95vpuodJvh/8AqQu++S3q6mJYBSo1J0Q168Sy+FatqER658YESDqv2bwviXcIT3bgl/Ip6M5g==
@@ -16320,59 +16320,59 @@ packages:
 snapshots:
   '@acemir/cssom@0.9.31': {}
   '@adobe/css-tools@4.4.4': {}
-  '@ai-sdk/gateway@3.0.153(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+  '@ai-sdk/gateway@3.0.153(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
       '@ai-sdk/provider': 3.0.14
-      '@ai-sdk/provider-utils': 4.0.40(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/provider-utils': 4.0.40(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@vercel/oidc': 3.2.0
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
-  '@ai-sdk/gateway@4.0.52(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
+  '@ai-sdk/gateway@4.0.52(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
       '@ai-sdk/provider': 4.0.7
-      '@ai-sdk/provider-utils': 5.0.27(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/provider-utils': 5.0.27(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@vercel/oidc': 3.2.0
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
-  '@ai-sdk/mcp@2.0.32(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
+  '@ai-sdk/mcp@2.0.32(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
       '@ai-sdk/provider': 4.0.7
-      '@ai-sdk/provider-utils': 5.0.27(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/provider-utils': 5.0.27(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       pkce-challenge: 5.0.1
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
-  '@ai-sdk/provider-utils@4.0.40(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
+  '@ai-sdk/provider-utils@4.0.40(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
       '@ai-sdk/provider': 3.0.14
       '@standard-schema/spec': 1.1.0
       eventsource-parser: 3.1.0
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
-  '@ai-sdk/provider-utils@5.0.27(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
+  '@ai-sdk/provider-utils@5.0.27(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
       '@ai-sdk/provider': 4.0.7
       '@standard-schema/spec': 1.1.0
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.0
       undici: 7.29.1
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
   '@ai-sdk/provider@3.0.14':
     dependencies:
       json-schema: 0.4.0
   '@ai-sdk/provider@4.0.7':
     dependencies:
       json-schema: 0.4.0
-  '@ai-sdk/react@3.0.232(react@19.2.4)(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+  '@ai-sdk/react@3.0.232(react@19.2.4)(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
-      '@ai-sdk/provider-utils': 4.0.40(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
-      ai: 6.0.230(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/provider-utils': 4.0.40(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
+      ai: 6.0.230(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       react: 19.2.4
       swr: 2.4.1(react@19.2.4)
       throttleit: 2.1.0
     transitivePeerDependencies:
       - zod
-  '@ai-sdk/react@4.0.69(react@19.2.4)(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+  '@ai-sdk/react@4.0.69(react@19.2.4)(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
-      '@ai-sdk/mcp': 2.0.32(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/mcp': 2.0.32(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@ai-sdk/provider': 4.0.7
-      '@ai-sdk/provider-utils': 5.0.27(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
-      ai: 7.0.66(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/provider-utils': 5.0.27(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
+      ai: 7.0.66(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       react: 19.2.4
       swr: 2.4.1(react@19.2.4)
       throttleit: 2.1.0
@@ -17461,11 +17461,11 @@ snapshots:
   '@hono/node-server@1.19.9(hono@4.12.2)':
     dependencies:
       hono: 4.12.2
-  '@hookform/resolvers@5.2.2(react-hook-form@7.71.2(react@19.2.4))(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+  '@hookform/resolvers@5.2.2(react-hook-form@7.71.2(react@19.2.4))(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.71.2(react@19.2.4)
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
   '@humanfs/core@0.19.1': {}
   '@humanfs/node@0.16.7':
     dependencies:
@@ -17886,7 +17886,7 @@ snapshots:
       zod-to-json-schema: 3.25.1(zod@3.25.76)
     transitivePeerDependencies:
       - supports-color
-  '@modelcontextprotocol/sdk@1.27.1(supports-color@10.2.2)(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))':
+  '@modelcontextprotocol/sdk@1.27.1(supports-color@10.2.2)(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))':
     dependencies:
       '@hono/node-server': 1.19.9(hono@4.12.2)
       ajv: 8.18.0
@@ -17903,8 +17903,8 @@ snapshots:
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
       raw-body: 3.0.2
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
-      zod-to-json-schema: 3.25.1(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
+      zod-to-json-schema: 3.25.1(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
     transitivePeerDependencies:
       - supports-color
   '@module-federation/error-codes@0.22.0': {}
@@ -22423,19 +22423,19 @@ snapshots:
     dependencies:
       clean-stack: 2.2.0
       indent-string: 4.0.0
-  ai@6.0.230(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)):
+  ai@6.0.230(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)):
     dependencies:
-      '@ai-sdk/gateway': 3.0.153(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/gateway': 3.0.153(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@ai-sdk/provider': 3.0.14
-      '@ai-sdk/provider-utils': 4.0.40(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/provider-utils': 4.0.40(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@opentelemetry/api': 1.9.0
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
-  ai@7.0.66(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)):
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
+  ai@7.0.66(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)):
     dependencies:
-      '@ai-sdk/gateway': 4.0.52(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
+      '@ai-sdk/gateway': 4.0.52(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
       '@ai-sdk/provider': 4.0.7
-      '@ai-sdk/provider-utils': 5.0.27(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef))
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
+      '@ai-sdk/provider-utils': 5.0.27(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668))
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
   ajv-formats@2.1.1(ajv@8.18.0):
     optionalDependencies:
       ajv: 8.18.0
@@ -29338,16 +29338,16 @@ snapshots:
   zod-to-json-schema@3.25.1(zod@3.25.76):
     dependencies:
       zod: 3.25.76
-  zod-to-json-schema@3.25.1(zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)):
+  zod-to-json-schema@3.25.1(zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)):
     dependencies:
-      zod: 4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef)
+      zod: 4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668)
   zod-validation-error@4.0.2(zod@4.6.5):
     dependencies:
       zod: 4.6.5
   zod@3.25.76: {}
-  zod@4.3.6(patch_hash=5c2fa14fcb2b0fe240579d665ab739156741f4a17787c015387f8390b56dd7ef): {}
   zod@4.5.4: {}
   zod@4.6.5: {}
+  zod@4.6.7(patch_hash=70bf4a1b7a7f547e1e4995ee375df6114cb9ffba88cab05b11ef86993e9d5668): {}
   zustand-x@6.2.1(react-dom@19.2.4(react@19.2.4))(react-native@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.4)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.4)(supports-color@10.2.2))(react@19.2.4)(scheduler@0.28.0)(zustand@5.0.11(@types/react@19.2.14)(immer@11.1.4)(react@19.2.4)(use-sync-external-store@1.6.0(react@19.2.4))):
     dependencies:
       immer: 10.2.0

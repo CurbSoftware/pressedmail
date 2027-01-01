@@ -96,6 +96,7 @@ import {
   toPhishingEmailData,
 } from "@/lib/phishing-email";
 import { EmailSweep } from "@/components/inbox/EmailSweep";
+import { InboxEmptyState } from "@/components/inbox/InboxEmptyState";
 import { TaskProgressBanner } from "@/components/inbox/TaskProgressBanner";
 import { CONSOLIDATED_INBOX_VALUE } from "@/components/inbox/account-switcher";
 import { useCombinedAccountIds } from "@/hooks/useCombinedAccountIds";
@@ -612,6 +613,9 @@ export function MobileInboxScreen() {
   const {
     messages,
     isLoading,
+    emptyListMeans = "empty",
+    error,
+    retryInit,
     isRefreshing,
     isLoadingMore,
     hasMore,
@@ -2719,10 +2723,10 @@ export function MobileInboxScreen() {
       footer={
         bulkMode ? (
           <BottomActionBar actions={bulkActions} />
-        ) : // The pager has no loading state of its own, so while the first
-        // page was in flight the body said "Loading messages..." and the
-        // footer said "No messages" at the same time.
-        isPagination && !(isLoading && visibleMessages.length === 0) ? (
+        ) : // Without an answer there is nothing to page through, and the
+        // footer said "No messages" under a list that was still loading.
+        isPagination &&
+          (visibleMessages.length > 0 || emptyListMeans === "empty") ? (
           <PaginationFooter
             currentPage={safeCurrentPage}
             totalItems={sortedMessages.length}
@@ -2749,14 +2753,19 @@ export function MobileInboxScreen() {
           await refreshMessages({ sync: true });
         }}
         disabled={bulkMode}>
-        {isLoading && visibleMessages.length === 0 ? (
-          <p
-            role="status"
-            className="px-4 py-6 text-center text-sm text-muted-foreground">
+        {visibleMessages.length === 0 && emptyListMeans === "loading" ? (
+          <p className="px-4 py-6 text-center text-sm text-muted-foreground">
             {__("Loading messages...", "pressedmail")}
           </p>
         ) : null}
-        {!isLoading && visibleMessages.length === 0 ? (
+        {visibleMessages.length === 0 && emptyListMeans === "failed" ? (
+          <InboxEmptyState
+            variant="error"
+            error={error ?? undefined}
+            onRetry={retryInit}
+          />
+        ) : null}
+        {visibleMessages.length === 0 && emptyListMeans === "empty" ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <p className="text-sm font-medium text-foreground">
               {sprintf(

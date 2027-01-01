@@ -72,7 +72,7 @@ export function MessageListPane({
     selectedFolder,
     error: inboxError,
   } = useInbox();
-  const { totalCount } = useInboxState();
+  const { totalCount, emptyListMeans } = useInboxState();
   const { activeFilters } = useFilterOperations();
   const { isDesktop } = useMobile();
   const { isPagination, pageSize: prefPageSize } = useEmailListMode();
@@ -232,6 +232,7 @@ export function MessageListPane({
           onPageChange={handlePageChange}
           serverTotalItems={totalCount}
           hasMore={hasMore}
+          emptyListMeans={emptyListMeans}
         />
       )}
     </div>
